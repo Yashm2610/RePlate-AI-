@@ -25,7 +25,7 @@ const ROLE_STORAGE_KEY = 'replate_ai_role_v1';
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [donations, setDonations] = useState<FoodDonation[]>(INITIAL_DONATIONS);
+  const [donations, setDonations] = useState<FoodDonation[]>([]);
   const [isBackendConnected, setIsBackendConnected] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
@@ -43,24 +43,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
-  // Fetch from FastAPI Backend on Mount
+  // Fetch directly from FastAPI Backend on Mount
   const refreshDonations = async () => {
+    setIsLoading(true);
     try {
       const backendDonations = await api.getDonations();
       if (backendDonations && backendDonations.length > 0) {
         setDonations(backendDonations);
         setIsBackendConnected(true);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(backendDonations));
+      } else {
+        setDonations([]);
+        setIsBackendConnected(true);
       }
-    } catch (err) {
-      console.warn('Backend API not responding; falling back to persistent local storage:', err);
+    } catch (err: any) {
+      console.error('Failed to fetch donations from backend API:', err);
       setIsBackendConnected(false);
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) setDonations(JSON.parse(saved));
-      } catch (e) {
-        console.error(e);
-      }
+      addToast('error', 'Backend Connection Error', 'Unable to reach RePlate backend API. Please check network connectivity.');
     } finally {
       setIsLoading(false);
     }
@@ -113,8 +111,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     try {
       const created = await api.createDonation(data);
-      setDonations(prev => [created, ...prev]);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify([created, ...donations]));
+      // Immediately refresh live records from backend to ensure state consistency
+      await refreshDonations();
       addToast('success', 'Donation Created!', `"${created.foodName}" saved to database and published.`);
       return { success: true, donation: created };
     } catch (err: any) {
