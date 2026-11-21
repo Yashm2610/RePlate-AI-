@@ -1,6 +1,12 @@
 import { FoodCategory, FoodDonation, RescueStatus } from '../types';
 
-const API_BASE_URL = 'http://127.0.0.1:8000/api';
+// Centralized API Base URL supporting both Vite environment variable and fallback to deployed Render backend
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || 
+  (import.meta.env.MODE === 'production' 
+    ? 'https://replate-ai-backend.onrender.com/api' 
+    : 'https://replate-ai-backend.onrender.com/api')
+).replace(/\/+$/, '');
 
 // Transform backend donation entity into frontend FoodDonation interface
 export function transformBackendDonation(item: any): FoodDonation {
@@ -111,6 +117,32 @@ export const api = {
       body: JSON.stringify({ status })
     });
     if (!res.ok) throw new Error(`Failed to update status (${res.status})`);
+    const data = await res.json();
+    return transformBackendDonation(data);
+  },
+
+  // 5b. Schedule pickup specifically
+  async schedulePickup(donationId: string, pickupTime: string, fleetAssigned?: string): Promise<FoodDonation> {
+    const res = await fetch(`${API_BASE_URL}/donations/${donationId}/schedule-pickup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ 
+        pickup_time: pickupTime,
+        fleet_assigned: fleetAssigned || 'Transit Van #04 (Refrigerated)'
+      })
+    });
+    if (!res.ok) throw new Error(`Failed to schedule pickup (${res.status})`);
+    const data = await res.json();
+    return transformBackendDonation(data);
+  },
+
+  // 5c. Complete rescue specifically
+  async completeRescue(donationId: string): Promise<FoodDonation> {
+    const res = await fetch(`${API_BASE_URL}/donations/${donationId}/complete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    });
+    if (!res.ok) throw new Error(`Failed to complete rescue (${res.status})`);
     const data = await res.json();
     return transformBackendDonation(data);
   },

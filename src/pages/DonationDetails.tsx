@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Building2, 
   MapPin, 
@@ -15,11 +15,13 @@ import {
   RotateCcw,
   Check,
   ChevronRight,
-  Info
+  Info,
+  Loader2
 } from 'lucide-react';
 import { FoodDonation } from '../types';
 import { formatTimeLeft, getUrgencyBadgeColor, getStatusBadge } from '../utils';
 import { useApp } from '../context/AppContext';
+import { api } from '../services/api';
 import { calculateFoodUrgency, UrgencyAnalysisResult } from '../engine/urgencyEngine';
 import { rankNGOsForDonation, NGOMatchResult } from '../engine/matchingEngine';
 
@@ -30,35 +32,95 @@ interface DonationDetailsProps {
 }
 
 export const DonationDetails: React.FC<DonationDetailsProps> = ({
-  donation,
+  donation: propDonation,
   onBack,
   onTrackRescue
 }) => {
-  const { acceptDonation } = useApp();
+  const { donations, acceptDonation } = useApp();
+  
+  // Real-time synchronization with active state
+  const donation = donations.find(d => d.id === propDonation.id) || propDonation;
   const timeLeft = formatTimeLeft(donation.pickupDeadline);
   const statusInfo = getStatusBadge(donation.status);
 
-  // FEATURE 1: FOOD URGENCY ENGINE (Deterministic)
-  const urgencyAnalysis: UrgencyAnalysisResult = calculateFoodUrgency(donation);
+  // Deterministic local fallbacks
+  const localUrgency = calculateFoodUrgency(donation);
+  const localRankedNGOs = rankNGOsForDonation(donation);
 
-  // FEATURE 2: NGO MATCHING ENGINE (Deterministic & Explainable)
-  const rankedNGOs: NGOMatchResult[] = rankNGOsForDonation(donation);
-  const topMatch = rankedNGOs[0];
+  // Backend AI Analysis & NGO Matches State
+  const [backendAnalysis, setBackendAnalysis] = useState<any | null>(null);
+  const [backendMatches, setBackendMatches] = useState<any[] | null>(null);
+  const [isLoadingBackendAi, setIsLoadingBackendAi] = useState<boolean>(false);
+  const [selectedMatchIndex, setSelectedMatchIndex] = useState<number>(0);
+  const [isAccepting, setIsAccepting] = useState<boolean>(false);
 
-  const [selectedMatchNgo, setSelectedMatchNgo] = useState<NGOMatchResult>(topMatch);
-  const [isReanalyzing, setIsReanalyzing] = useState<boolean>(false);
-
-  const handleReanalyze = () => {
-    setIsReanalyzing(true);
-    setTimeout(() => {
-      setIsReanalyzing(false);
-    }, 400);
+  // Fetch AI Analysis and Matches from live backend API
+  const fetchBackendAi = async () => {
+    setIsLoadingBackendAi(true);
+    try {
+      const [analysisRes, matchesRes] = await Promise.allSettled([
+        api.getAiAnalysis(donation.id),
+        api.getMatchingNgos(donation.id)
+      ]);
+      
+      if (analysisRes.status === 'fulfilled' && analysisRes.value) {
+        setBackendAnalysis(analysisRes.value);
+      }
+      if (matchesRes.status === 'fulfilled' && Array.isArray(matchesRes.value)) {
+        setBackendMatches(matchesRes.value);
+      }
+    } catch (err) {
+      console.warn('Backend AI fetch warning (using deterministic local model):', err);
+    } finally {
+      setIsLoadingBackendAi(false);
+    }
   };
 
-  const handleAccept = () => {
-    acceptDonation(donation.id);
-    if (onTrackRescue) {
-      onTrackRescue({ ...donation, status: 'accepted' });
+  useEffect(() => {
+    fetchBackendAi();
+  }, [donation.id]);
+
+  // Unified display data
+  const priorityScore = backendAnalysis?.priority_score ?? localUrgency.priorityScore;
+  const urgencyLevel = (backendAnalysis?.urgency_level ?? localUrgency.urgencyLevel) as 'low' | 'medium' | 'high' | 'critical';
+  const explanation = backendAnalysis?.explanation ?? localUrgency.explanation;
+  const recommendedTimeframe = backendAnalysis?.recommended_timeframe ?? localUrgency.recommendedTimeframe;
+  const handlingConsiderations: string[] = backendAnalysis?.food_handling_considerations ?? localUrgency.handlingConsiderations;
+  const safetyWarnings: string[] = backendAnalysis?.safety_warnings ?? localUrgency.safetyWarnings;
+
+  // Unified ranked NGOs
+  const displayedMatches = (backendMatches && backendMatches.length > 0)
+    ? backendMatches.map(m => ({
+        id: m.ngo_id,
+        name: m.ngo_name,
+        matchScore: m.match_score,
+        explanation: m.explanation,
+        scoreBreakdown: {
+          proximityScore: m.score_breakdown?.proximity_score ?? 25,
+          categoryScore: m.score_breakdown?.category_score ?? 25,
+          capacityScore: m.score_breakdown?.capacity_score ?? 15,
+          fleetScore: m.score_breakdown?.fleet_score ?? 15
+        }
+      }))
+    : localRankedNGOs.map(m => ({
+        id: m.ngo.id,
+        name: m.ngo.name,
+        matchScore: m.matchScore,
+        explanation: m.explanation,
+        scoreBreakdown: m.scoreBreakdown
+      }));
+
+  const activeMatch = displayedMatches[selectedMatchIndex] || displayedMatches[0];
+
+  const handleAccept = async () => {
+    setIsAccepting(true);
+    try {
+      await acceptDonation(donation.id);
+      if (onTrackRescue) {
+        onTrackRescue({ ...donation, status: 'accepted' });
+      }
+    } finally {
+      setIsAccepting(false);
     }
   };
 
@@ -78,9 +140,9 @@ export const DonationDetails: React.FC<DonationDetailsProps> = ({
           <span className={`px-3 py-1 text-xs font-semibold rounded-full border ${statusInfo.color}`}>
             {statusInfo.label}
           </span>
-          <span className={`px-3 py-1 text-xs font-semibold rounded-full border ${getUrgencyBadgeColor(urgencyAnalysis.urgencyLevel)} flex items-center gap-1.5`}>
-            {urgencyAnalysis.urgencyLevel === 'critical' && <span className="w-2 h-2 rounded-full bg-amber-500 badge-pulse" />}
-            Urgency: {urgencyAnalysis.urgencyLevel.toUpperCase()}
+          <span className={`px-3 py-1 text-xs font-semibold rounded-full border ${getUrgencyBadgeColor(urgencyLevel)} flex items-center gap-1.5`}>
+            {urgencyLevel === 'critical' && <span className="w-2 h-2 rounded-full bg-amber-500 badge-pulse" />}
+            Urgency: {urgencyLevel.toUpperCase()}
           </span>
         </div>
       </div>
@@ -173,10 +235,11 @@ export const DonationDetails: React.FC<DonationDetailsProps> = ({
               {donation.status === 'available' ? (
                 <button
                   onClick={handleAccept}
-                  className="flex-1 min-w-[200px] py-3 px-6 bg-forest-800 hover:bg-forest-900 text-white rounded-xl font-semibold text-sm shadow-premium flex items-center justify-center gap-2 transition-transform active:scale-[0.99]"
+                  disabled={isAccepting}
+                  className="flex-1 min-w-[200px] py-3 px-6 bg-forest-800 hover:bg-forest-900 text-white rounded-xl font-semibold text-sm shadow-premium flex items-center justify-center gap-2 transition-transform active:scale-[0.99] disabled:opacity-60"
                 >
-                  <HeartHandshake className="w-4 h-4" />
-                  Accept Donation as NGO
+                  {isAccepting ? <Loader2 className="w-4 h-4 animate-spin" /> : <HeartHandshake className="w-4 h-4" />}
+                  {isAccepting ? 'Confirming Claim...' : 'Accept Donation as NGO'}
                 </button>
               ) : (
                 <button
@@ -189,12 +252,14 @@ export const DonationDetails: React.FC<DonationDetailsProps> = ({
               )}
 
               <button
-                onClick={handleReanalyze}
-                disabled={isReanalyzing}
+                onClick={() => {
+                  fetchBackendAi();
+                }}
+                disabled={isLoadingBackendAi}
                 className="py-3 px-4 rounded-xl border border-warm-300 hover:bg-warm-100 text-forest-900 text-sm font-semibold flex items-center gap-2 transition-colors disabled:opacity-50"
               >
-                <RotateCcw className={`w-4 h-4 text-forest-700 ${isReanalyzing ? 'animate-spin' : ''}`} />
-                {isReanalyzing ? 'Re-evaluating...' : 'Analyze Donation'}
+                <RotateCcw className={`w-4 h-4 text-forest-700 ${isLoadingBackendAi ? 'animate-spin' : ''}`} />
+                {isLoadingBackendAi ? 'Querying Backend AI...' : 'Re-analyze API'}
               </button>
             </div>
           </div>
@@ -214,14 +279,16 @@ export const DonationDetails: React.FC<DonationDetailsProps> = ({
                 </div>
                 <div>
                   <h3 className="font-display font-bold text-forest-950 text-base">Food Urgency Engine</h3>
-                  <p className="text-[11px] text-warm-500">Deterministic Perishability & Time-Decay Model</p>
+                  <p className="text-[11px] text-warm-500">
+                    {backendAnalysis ? 'Backend FastAPI AI Engine' : 'Deterministic Perishability & Time-Decay Model'}
+                  </p>
                 </div>
               </div>
 
               <div className="text-right">
-                <span className="text-xs text-warm-500 block">AI Priority Score</span>
+                <span className="text-xs text-warm-500 block">Priority Score</span>
                 <span className="text-2xl font-display font-bold text-forest-950">
-                  {urgencyAnalysis.priorityScore}<span className="text-xs font-normal text-warm-500">/100</span>
+                  {priorityScore}<span className="text-xs font-normal text-warm-500">/100</span>
                 </span>
               </div>
             </div>
@@ -230,18 +297,18 @@ export const DonationDetails: React.FC<DonationDetailsProps> = ({
             <div>
               <div className="flex justify-between text-xs text-warm-600 mb-1 font-medium">
                 <span>Calculated Priority Urgency</span>
-                <span className="font-bold text-forest-900">{urgencyAnalysis.urgencyLevel.toUpperCase()}</span>
+                <span className="font-bold text-forest-900">{urgencyLevel.toUpperCase()}</span>
               </div>
               <div className="w-full bg-warm-100 rounded-full h-2.5 overflow-hidden">
                 <div 
                   className={`h-full rounded-full transition-all duration-700 ${
-                    urgencyAnalysis.priorityScore >= 80 
+                    priorityScore >= 80 
                       ? 'bg-amber-500' 
-                      : urgencyAnalysis.priorityScore >= 60 
+                      : priorityScore >= 60 
                       ? 'bg-forest-700' 
                       : 'bg-emerald-500'
                   }`}
-                  style={{ width: `${urgencyAnalysis.priorityScore}%` }}
+                  style={{ width: `${priorityScore}%` }}
                 />
               </div>
             </div>
@@ -250,28 +317,30 @@ export const DonationDetails: React.FC<DonationDetailsProps> = ({
             <div className="p-3.5 rounded-2xl bg-warm-50 border border-warm-200/80 text-xs space-y-2">
               <div>
                 <span className="font-bold text-forest-950 block mb-0.5">Engine Explanation:</span>
-                <p className="text-warm-700 leading-relaxed">{urgencyAnalysis.explanation}</p>
+                <p className="text-warm-700 leading-relaxed">{explanation}</p>
               </div>
               <div className="pt-2 border-t border-warm-200/60">
                 <span className="font-bold text-forest-950 block mb-0.5">Recommended Timeframe:</span>
                 <span className="font-semibold text-forest-800 bg-white px-2 py-0.5 rounded border border-warm-200">
-                  {urgencyAnalysis.recommendedTimeframe}
+                  {recommendedTimeframe}
                 </span>
               </div>
               <div>
                 <span className="font-bold text-forest-950 block mb-0.5">Suggested Next Action:</span>
-                <p className="text-forest-900 font-medium">{urgencyAnalysis.suggestedAction}</p>
+                <p className="text-forest-900 font-medium">
+                  {localUrgency.suggestedAction}
+                </p>
               </div>
             </div>
 
             {/* Warnings when insufficient safety information is provided */}
-            {urgencyAnalysis.safetyWarnings.length > 0 && (
+            {safetyWarnings.length > 0 && (
               <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1.5">
                 <div className="flex items-center gap-1.5 font-bold text-amber-950">
                   <AlertTriangle className="w-4 h-4 text-amber-700" />
-                  Food Safety Compliance Warnings ({urgencyAnalysis.safetyWarnings.length})
+                  Food Safety Compliance Warnings ({safetyWarnings.length})
                 </div>
-                {urgencyAnalysis.safetyWarnings.map((warn, i) => (
+                {safetyWarnings.map((warn, i) => (
                   <p key={i} className="text-[11px] leading-relaxed text-amber-900 pl-5">
                     • {warn}
                   </p>
@@ -286,7 +355,7 @@ export const DonationDetails: React.FC<DonationDetailsProps> = ({
                 Food Handling Considerations:
               </span>
               <ul className="space-y-1 pl-4 text-warm-700">
-                {urgencyAnalysis.handlingConsiderations.map((item, idx) => (
+                {handlingConsiderations.map((item, idx) => (
                   <li key={idx} className="list-disc text-[11px] leading-relaxed">
                     {item}
                   </li>
@@ -309,7 +378,9 @@ export const DonationDetails: React.FC<DonationDetailsProps> = ({
                 </div>
                 <div>
                   <h3 className="font-display font-bold text-forest-950 text-base">NGO Matching Engine</h3>
-                  <p className="text-[11px] text-warm-500">Deterministic Multi-Factor Compatibility Ranking</p>
+                  <p className="text-[11px] text-warm-500">
+                    {backendMatches ? 'Live Backend Matching Endpoint' : 'Deterministic Multi-Factor Compatibility Ranking'}
+                  </p>
                 </div>
               </div>
               <span className="text-[10px] font-mono bg-warm-100 px-2 py-0.5 rounded border border-warm-200 text-warm-700">
@@ -318,69 +389,71 @@ export const DonationDetails: React.FC<DonationDetailsProps> = ({
             </div>
 
             {/* Top Match Highlight */}
-            <div className="p-4 rounded-2xl bg-forest-900 text-white space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
-                    Top Ranked Recommendation
-                  </span>
-                  <h4 className="font-display font-bold text-lg text-white">
-                    {selectedMatchNgo.ngo.name}
-                  </h4>
+            {activeMatch && (
+              <div className="p-4 rounded-2xl bg-forest-900 text-white space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
+                      Top Ranked Recommendation
+                    </span>
+                    <h4 className="font-display font-bold text-lg text-white">
+                      {activeMatch.name}
+                    </h4>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-3xl font-display font-extrabold text-emerald-400">
+                      {activeMatch.matchScore}
+                    </span>
+                    <span className="text-xs text-forest-300">/100</span>
+                  </div>
                 </div>
-                <div className="text-right">
-                  <span className="text-3xl font-display font-extrabold text-emerald-400">
-                    {selectedMatchNgo.matchScore}
-                  </span>
-                  <span className="text-xs text-forest-300">/100</span>
+
+                {/* Explainable match sentence */}
+                <p className="text-xs text-forest-100 leading-relaxed bg-white/10 p-3 rounded-xl border border-white/10">
+                  "{activeMatch.explanation}"
+                </p>
+
+                {/* Score Breakdown Pills */}
+                <div className="grid grid-cols-4 gap-2 text-center text-[11px]">
+                  <div className="bg-white/5 rounded-lg p-1.5 border border-white/10">
+                    <span className="text-forest-300 block text-[9px]">Proximity</span>
+                    <strong className="text-white">{activeMatch.scoreBreakdown.proximityScore}/30</strong>
+                  </div>
+                  <div className="bg-white/5 rounded-lg p-1.5 border border-white/10">
+                    <span className="text-forest-300 block text-[9px]">Category</span>
+                    <strong className="text-white">{activeMatch.scoreBreakdown.categoryScore}/30</strong>
+                  </div>
+                  <div className="bg-white/5 rounded-lg p-1.5 border border-white/10">
+                    <span className="text-forest-300 block text-[9px]">Capacity</span>
+                    <strong className="text-white">{activeMatch.scoreBreakdown.capacityScore}/20</strong>
+                  </div>
+                  <div className="bg-white/5 rounded-lg p-1.5 border border-white/10">
+                    <span className="text-forest-300 block text-[9px]">Fleet</span>
+                    <strong className="text-white">{activeMatch.scoreBreakdown.fleetScore}/20</strong>
+                  </div>
                 </div>
               </div>
-
-              {/* Explainable match sentence */}
-              <p className="text-xs text-forest-100 leading-relaxed bg-white/10 p-3 rounded-xl border border-white/10">
-                "{selectedMatchNgo.explanation}"
-              </p>
-
-              {/* Score Breakdown Pills */}
-              <div className="grid grid-cols-4 gap-2 text-center text-[11px]">
-                <div className="bg-white/5 rounded-lg p-1.5 border border-white/10">
-                  <span className="text-forest-300 block text-[9px]">Proximity</span>
-                  <strong className="text-white">{selectedMatchNgo.scoreBreakdown.proximityScore}/30</strong>
-                </div>
-                <div className="bg-white/5 rounded-lg p-1.5 border border-white/10">
-                  <span className="text-forest-300 block text-[9px]">Category</span>
-                  <strong className="text-white">{selectedMatchNgo.scoreBreakdown.categoryScore}/30</strong>
-                </div>
-                <div className="bg-white/5 rounded-lg p-1.5 border border-white/10">
-                  <span className="text-forest-300 block text-[9px]">Capacity</span>
-                  <strong className="text-white">{selectedMatchNgo.scoreBreakdown.capacityScore}/20</strong>
-                </div>
-                <div className="bg-white/5 rounded-lg p-1.5 border border-white/10">
-                  <span className="text-forest-300 block text-[9px]">Fleet</span>
-                  <strong className="text-white">{selectedMatchNgo.scoreBreakdown.fleetScore}/20</strong>
-                </div>
-              </div>
-            </div>
+            )}
 
             {/* List of other ranked NGOs */}
             <div className="space-y-2">
               <span className="text-xs font-semibold text-warm-600 block">
-                All Ranked Relief Agencies ({rankedNGOs.length}):
+                All Ranked Relief Agencies ({displayedMatches.length}):
               </span>
-              {rankedNGOs.map((match) => (
+              {displayedMatches.map((match, idx) => (
                 <div
-                  key={match.ngo.id}
-                  onClick={() => setSelectedMatchNgo(match)}
+                  key={match.id || idx}
+                  onClick={() => setSelectedMatchIndex(idx)}
                   className={`p-3 rounded-2xl border text-xs cursor-pointer transition-all flex items-center justify-between ${
-                    selectedMatchNgo.ngo.id === match.ngo.id
+                    activeMatch?.id === match.id
                       ? 'bg-forest-50 border-forest-300 ring-1 ring-forest-400/20'
                       : 'bg-warm-50/60 border-warm-200/80 hover:bg-warm-100'
                   }`}
                 >
                   <div className="min-w-0 pr-2">
-                    <div className="font-semibold text-forest-950 truncate">{match.ngo.name}</div>
+                    <div className="font-semibold text-forest-950 truncate">{match.name}</div>
                     <div className="text-[11px] text-warm-500">
-                      {match.ngo.distanceMiles} mi • {match.ngo.capacity} • {match.ngo.activeDrivers} vans
+                      Match Score: {match.matchScore}/100 • Deterministic Factors Verified
                     </div>
                   </div>
 

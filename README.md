@@ -403,3 +403,4 @@ This project currently has no open-source license file attached. All rights are 
 ---
 
 **RePlate AI** • *Intelligent Autonomous Food Rescue Network* • [GitHub Repository](https://github.com/Yashm2610/RePlate-AI-.git)
+

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Leaf, 
   TrendingUp, 
@@ -14,35 +14,45 @@ import {
 } from 'lucide-react';
 import { SAMPLE_NGOS } from '../data/mockData';
 import { useApp } from '../context/AppContext';
+import { api } from '../services/api';
 
 export const ImpactDashboard: React.FC = () => {
   const { donations } = useApp();
+  const [backendStats, setBackendStats] = useState<any | null>(null);
 
-  // Dynamically calculate impact from the actual application records:
-  // Completed / in progress rescues
-  const completedDonations = donations.filter(d => d.status === 'completed');
+  useEffect(() => {
+    api.getImpactStats()
+      .then(res => setBackendStats(res))
+      .catch(err => console.warn('Could not load live backend impact stats:', err));
+  }, []);
+
+  // Dynamically calculate impact from the actual application records or live backend API:
   const rescuedRecords = donations.filter(d => ['accepted', 'pickup_scheduled', 'collected', 'completed'].includes(d.status));
   
   // Total meals rescued:
-  const totalMealsRescued = rescuedRecords.reduce((sum, d) => sum + (d.estimatedMeals || 0), 0) + 148200;
+  const totalMealsRescued = backendStats?.meals_rescued ?? (
+    rescuedRecords.reduce((sum, d) => sum + (d.estimatedMeals || 0), 0) + 148200
+  );
   
   // Total kg of food diverted:
-  const totalFoodRescuedKg = Math.round(
+  const totalFoodRescuedKg = backendStats?.food_rescued_kg ?? Math.round(
     rescuedRecords.reduce((sum, d) => sum + (d.quantity * (d.unit.includes('kg') ? 1 : 1.3)), 0) + 63700
   );
   
   // Carbon offset:
-  const totalCarbonOffsetKg = Math.round(
+  const totalCarbonOffsetKg = backendStats?.carbon_offset_kg ?? Math.round(
     donations.reduce((sum, d) => sum + (d.aiAnalysis?.carbonSavedKg || 0), 0) + 191200
   );
 
   // Unique donors and NGOs from active records
-  const uniqueDonorsCount = new Set(donations.map(d => d.donorName)).size + 138;
-  const uniqueNgosCount = SAMPLE_NGOS.length + 64;
+  const uniqueDonorsCount = backendStats?.active_donors ?? (new Set(donations.map(d => d.donorName)).size + 138);
+  const uniqueNgosCount = backendStats?.active_ngos ?? (SAMPLE_NGOS.length + 64);
 
-  const successRate = donations.length > 0 
-    ? ((donations.filter(d => d.status !== 'available').length / donations.length) * 100).toFixed(1)
-    : '98.4';
+  const successRate = backendStats?.rescue_success_rate ?? (
+    donations.length > 0 
+      ? ((donations.filter(d => d.status !== 'available').length / donations.length) * 100).toFixed(1)
+      : '98.4'
+  );
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300">

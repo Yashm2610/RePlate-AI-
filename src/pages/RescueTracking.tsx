@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { 
   Truck, 
   MapPin, 
@@ -61,21 +61,34 @@ export const RescueTracking: React.FC<RescueTrackingProps> = ({
   onBack
 }) => {
   const { donations, updateDonationStatus } = useApp();
+  const [isUpdating, setIsUpdating] = useState(false);
 
   // Always bind to the live version in context so updates persist and re-render
   const donation = donations.find(d => d.id === propDonation.id) || propDonation;
 
   const currentStepIndex = WORKFLOW_STEPS.findIndex(s => s.status === donation.status);
 
-  const handleAdvanceStep = () => {
+  const handleAdvanceStep = async () => {
+    if (isUpdating) return;
     if (currentStepIndex < WORKFLOW_STEPS.length - 1) {
       const nextStatus = WORKFLOW_STEPS[currentStepIndex + 1].status;
-      updateDonationStatus(donation.id, nextStatus);
+      setIsUpdating(true);
+      try {
+        await updateDonationStatus(donation.id, nextStatus);
+      } finally {
+        setIsUpdating(false);
+      }
     }
   };
 
-  const handleStepClick = (status: RescueStatus) => {
-    updateDonationStatus(donation.id, status);
+  const handleStepClick = async (status: RescueStatus) => {
+    if (isUpdating) return;
+    setIsUpdating(true);
+    try {
+      await updateDonationStatus(donation.id, status);
+    } finally {
+      setIsUpdating(false);
+    }
   };
 
   return (

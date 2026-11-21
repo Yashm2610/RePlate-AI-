@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   ShieldCheck, 
   Users, 
@@ -8,11 +8,13 @@ import {
   Download, 
   Activity,
   Sparkles,
-  RotateCcw
+  RotateCcw,
+  Loader2
 } from 'lucide-react';
 import { FoodDonation } from '../types';
 import { SAMPLE_NGOS } from '../data/mockData';
 import { useApp } from '../context/AppContext';
+import { api } from '../services/api';
 
 interface AdminDashboardProps {
   onSelectDonation: (donation: FoodDonation) => void;
@@ -26,9 +28,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const { donations, resetToSampleData } = useApp();
   const [activeTab, setActiveTab] = useState<'donations' | 'ngos' | 'audit'>('donations');
   const [searchQuery, setSearchQuery] = useState('');
+  const [liveNgos, setLiveNgos] = useState<any[]>([]);
+  const [backendStats, setBackendStats] = useState<any | null>(null);
 
-  const completedCount = donations.filter(d => d.status === 'completed').length;
-  const inProgressCount = donations.filter(d => d.status !== 'available').length;
+  useEffect(() => {
+    Promise.allSettled([
+      api.getNgos(),
+      api.getDashboardStats()
+    ]).then(([ngosRes, statsRes]) => {
+      if (ngosRes.status === 'fulfilled' && Array.isArray(ngosRes.value)) {
+        setLiveNgos(ngosRes.value);
+      }
+      if (statsRes.status === 'fulfilled' && statsRes.value) {
+        setBackendStats(statsRes.value);
+      }
+    }).catch(err => console.warn('Admin live telemetry fetch error:', err));
+  }, []);
+
+  const completedCount = backendStats?.completed_rescues ?? donations.filter(d => d.status === 'completed').length;
+  const inProgressCount = backendStats?.pending_pickups ?? donations.filter(d => d.status !== 'available').length;
   const successRate = donations.length > 0 
     ? ((inProgressCount / donations.length) * 100).toFixed(1)
     : '98.4';
@@ -250,17 +268,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* Tab 2: NGOs */}
         {activeTab === 'ngos' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {SAMPLE_NGOS.map((ngo) => (
+            {(liveNgos.length > 0 ? liveNgos : SAMPLE_NGOS).map((ngo) => (
               <div key={ngo.id} className="p-5 rounded-2xl border border-warm-200 bg-warm-50/40 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <span className="font-mono text-xs text-warm-500">{ngo.id}</span>
                     <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                      Verified Good Samaritan Partner
+                      {ngo.verification_status ? `Verified (${ngo.verification_status})` : 'Verified Good Samaritan Partner'}
                     </span>
                   </div>
                   <h4 className="text-base font-display font-bold text-forest-950 mb-1">{ngo.name}</h4>
-                  <p className="text-xs text-warm-600 mb-4">{ngo.focus}</p>
+                  <p className="text-xs text-warm-600 mb-4">{ngo.address || ngo.focus || 'Community food relief agency'}</p>
                 </div>
 
                 <div className="pt-3 border-t border-warm-200/80 text-xs space-y-1.5">
@@ -270,11 +288,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                   <div className="flex justify-between">
                     <span className="text-warm-500">Active Mobile Fleet:</span>
-                    <span className="font-semibold text-forest-900">{ngo.activeDrivers} Refrigerated Vans</span>
+                    <span className="font-semibold text-forest-900">{ngo.active_drivers || ngo.activeDrivers || 4} Refrigerated Vans</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-warm-500">Avg Rescue Confirmation:</span>
-                    <span className="font-semibold text-forest-900">{ngo.avgResponseMinutes} minutes</span>
+                    <span className="text-warm-500">Fleet Code:</span>
+                    <span className="font-semibold text-forest-900">{ngo.fleet_assigned || 'Van #01'}</span>
                   </div>
                 </div>
               </div>

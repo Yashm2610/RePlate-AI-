@@ -115,40 +115,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const created = await api.createDonation(data);
       setDonations(prev => [created, ...prev]);
       localStorage.setItem(STORAGE_KEY, JSON.stringify([created, ...donations]));
-      addToast('success', 'Donation Created!', `"${created.foodName}" saved to SQLite database and published.`);
+      addToast('success', 'Donation Created!', `"${created.foodName}" saved to database and published.`);
       return { success: true, donation: created };
-    } catch (err) {
-      console.warn('API call failed, saving locally:', err);
-      // Fallback
-      const fallbackDonation: FoodDonation = {
-        id: `DON-${Math.floor(1000 + Math.random() * 9000)}`,
-        foodName: data.foodName.trim(),
-        category: data.category || 'Cooked Meals',
-        quantity: Number(data.quantity),
-        unit: data.unit.trim(),
-        donorName: "L'Atelier Culinary & Banquet Group",
-        donorType: 'Bakery',
-        donorAvatar: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=120&h=120&q=80',
-        location: {
-          address: data.location?.address || '450 North Michigan Ave',
-          area: data.location?.area || 'Downtown',
-          city: 'Metro City',
-          distanceMiles: 1.8
-        },
-        pickupDeadline: data.pickupDeadline,
-        createdAt: new Date().toISOString(),
-        description: data.description || '',
-        storageDetails: data.storageDetails || '',
-        dietaryTags: ['Inspected Safe'],
-        temperatureRequirement: data.temperatureRequirement || 'ambient',
-        urgency: data.urgency || 'medium',
-        estimatedMeals: Math.round(Number(data.quantity) * 1.5),
-        status: 'available',
-        imageUrl: data.imageUrl || 'https://images.unsplash.com/photo-1555244162-803834f70033?auto=format&fit=crop&w=600&q=80'
-      };
-      setDonations(prev => [fallbackDonation, ...prev]);
-      addToast('success', 'Donation Created (Local)', `"${fallbackDonation.foodName}" saved to local session.`);
-      return { success: true, donation: fallbackDonation };
+    } catch (err: any) {
+      console.error('API create donation failed:', err);
+      const errMsg = err?.message || 'Failed to publish donation to backend.';
+      addToast('error', 'Creation Failed', errMsg);
+      return { success: false, error: errMsg };
     }
   };
 
@@ -158,26 +131,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const updated = await api.acceptDonation(donationId, 'NGO-102');
       setDonations(prev => prev.map(d => d.id === donationId ? updated : d));
       addToast('success', 'Donation Accepted!', 'Backend database updated. Assigned to City Bread & Shelter Relief.');
-    } catch (err) {
-      console.warn('Backend accept failed, executing local state update:', err);
-      setDonations(prev => prev.map(d => {
-        if (d.id === donationId) {
-          return {
-            ...d,
-            status: 'accepted',
-            claimedByNGO: {
-              id: 'NGO-102',
-              name: 'City Bread & Shelter Relief',
-              contactPerson: 'David Chen, Logistics Lead',
-              phone: '+1 (555) 349-8812',
-              avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&h=120&q=80',
-              fleetAssigned: 'Transit Van #04 (Refrigerated)'
-            }
-          };
-        }
-        return d;
-      }));
-      addToast('success', 'Donation Accepted (Local)', 'Assigned to City Bread & Shelter Relief.');
+    } catch (err: any) {
+      console.error('Backend accept failed:', err);
+      addToast('error', 'Acceptance Failed', err?.message || 'Could not claim donation on backend.');
     }
   };
 
@@ -186,11 +142,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const updated = await api.updateStatus(donationId, nextStatus);
       setDonations(prev => prev.map(d => d.id === donationId ? updated : d));
-      addToast('info', 'Status Updated (Backend)', `Mission ${donationId} advanced to ${nextStatus.replace('_', ' ').toUpperCase()}`);
-    } catch (err) {
-      console.warn('Backend status update failed, updating local state:', err);
-      setDonations(prev => prev.map(d => d.id === donationId ? { ...d, status: nextStatus } : d));
-      addToast('info', 'Status Updated (Local)', `Status changed to ${nextStatus.replace('_', ' ').toUpperCase()}`);
+      addToast('info', 'Status Updated', `Mission ${donationId} advanced to ${nextStatus.replace('_', ' ').toUpperCase()}`);
+    } catch (err: any) {
+      console.error('Backend status update failed:', err);
+      addToast('error', 'Status Update Failed', err?.message || 'Could not advance status on backend.');
     }
   };
 

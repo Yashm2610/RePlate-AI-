@@ -26,15 +26,19 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# CORS Configuration for local frontend integration
+# CORS Configuration for local and deployed frontend integration
+allowed_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:3000",
+    "https://replate-ai.onrender.com",
+    "https://replate-ai-backend.onrender.com",
+    "*"
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:3000",
-        "*"
-    ],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
