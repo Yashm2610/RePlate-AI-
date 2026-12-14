@@ -50,6 +50,7 @@ def list_donations(
     urgency: Optional[UrgencyLevel] = None,
     search: Optional[str] = None,
     donor_id: Optional[str] = None,
+    ngo_id: Optional[str] = None,
     limit: int = 200,
     offset: int = 0,
 ) -> list[dict]:
@@ -60,6 +61,8 @@ def list_donations(
         stmt = stmt.where(Donation.status == status)
     if donor_id:
         stmt = stmt.where(Donation.donor_id == donor_id)
+    if ngo_id:
+        stmt = stmt.join(DonationRequest, DonationRequest.donation_id == Donation.id).where(DonationRequest.ngo_id == ngo_id)
     if search:
         like = f"%{_escape_like(search)}%"
         stmt = stmt.where(

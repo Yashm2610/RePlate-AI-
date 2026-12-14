@@ -41,7 +41,9 @@ def _build(mail: OutgoingMail) -> EmailMessage:
     msg["To"] = mail.to
     msg["Subject"] = mail.subject
     msg["Message-ID"] = f"<{uuid.uuid4().hex}@replate>"
-    msg.set_content(mail.body)
+    # Plain 7/8-bit text keeps links intact in .eml files and logs (quoted-printable
+    # would wrap long tokens). Our lines stay far below SMTP's 998-character limit.
+    msg.set_content(mail.body, cte="7bit" if mail.body.isascii() else "8bit")
     return msg
 
 

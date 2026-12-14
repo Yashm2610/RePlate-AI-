@@ -143,3 +143,12 @@ def test_ai_analysis_endpoint(client, create_donation):
     assert body["source"] == "deterministic_engine"
     assert body["handling_considerations"]
     assert any("Missing specific food safety" in w for w in body["safety_warnings"])
+
+
+def test_filter_by_claiming_ngo(client, factory, create_donation, ngo_user):
+    claimed = create_donation()
+    create_donation(food_name="Unclaimed Bread")
+    assert client.post(f"/api/donations/{claimed['id']}/accept", json={}, headers=factory.headers(ngo_user)).status_code == 200
+    res = client.get("/api/donations", params={"ngo_id": ngo_user.ngo_id})
+    assert [d["id"] for d in res.json()] == [claimed["id"]]
+    assert client.get("/api/donations", params={"ngo_id": "NGO-NONE"}).json() == []

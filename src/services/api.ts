@@ -1,4 +1,16 @@
-import { FoodCategory, FoodDonation, RescueStatus, UserRole } from '../types';
+import type {
+  DashboardStats,
+  Donation,
+  DonationInput,
+  ImpactStats,
+  NGO,
+  NGOMatch,
+  RescueStatus,
+  StatusEvent,
+  UrgencyAnalysis,
+  UserRole,
+  VerificationStatus
+} from '../types';
 
 // Centralized API Base URL supporting both Vite environment variable and fallback to deployed Render backend
 const API_BASE_URL = (
@@ -252,178 +264,82 @@ export const auth = {
   }
 };
 
-// Transform backend donation entity into frontend FoodDonation interface
-export function transformBackendDonation(item: any): FoodDonation {
-  return {
-    id: item.id,
-    foodName: item.food_name || item.foodName,
-    category: item.category as FoodCategory,
-    quantity: item.quantity,
-    unit: item.unit,
-    donorName: item.donor_name || item.donorName || "L'Atelier Culinary & Banquet Group",
-    donorType: item.donor_type || item.donorType || 'Commercial Kitchen',
-    donorAvatar: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=120&h=120&q=80',
-    location: {
-      address: item.pickup_location || item.location?.address || '450 North Michigan Ave',
-      area: item.pickup_area || item.location?.area || 'Downtown Core',
-      city: 'Metro City',
-      distanceMiles: item.distance_miles || item.location?.distanceMiles || 1.8
-    },
-    pickupDeadline: item.pickup_deadline || item.pickupDeadline,
-    createdAt: item.created_at || item.createdAt || new Date().toISOString(),
-    description: item.description || '',
-    storageDetails: item.storage_information || item.storageDetails || '',
-    dietaryTags: ['Inspected Safe', 'Verified Batch'],
-    temperatureRequirement: item.temperature_requirement || item.temperatureRequirement || 'ambient',
-    urgency: item.urgency || 'medium',
-    estimatedMeals: item.estimated_meals || item.estimatedMeals || Math.round(item.quantity * 1.5),
-    status: item.status as RescueStatus,
-    claimedByNGO: item.claimed_by_ngo || item.claimedByNGO || undefined,
-    imageUrl: item.image_url || item.imageUrl || (
-      item.category === 'Bakery & Pastry'
-        ? 'https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=600&q=80'
-        : 'https://images.unsplash.com/photo-1555244162-803834f70033?auto=format&fit=crop&w=600&q=80'
-    )
-  };
+// ---------------------------------------------------------------------------
+// Data API. Responses are returned exactly as the backend sends them.
+// ---------------------------------------------------------------------------
+async function request<T>(path: string, init: RequestInit = {}, fallback = 'Request failed'): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  const res = await apiFetch(`${API_BASE_URL}${path}`, { ...init, headers });
+  if (!res.ok) throw await apiError(res, fallback);
+  return (res.status === 204 ? null : await res.json()) as T;
+}
+
+function qs(params: Record<string, string | number | undefined | null>): string {
+  const q = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '' && v !== 'all') q.append(k, String(v));
+  });
+  const str = q.toString();
+  return str ? `?${str}` : '';
+}
+
+export interface DonationFilters {
+  category?: string;
+  status?: string;
+  urgency?: string;
+  search?: string;
+  donor_id?: string;
+  ngo_id?: string;
+  limit?: number;
 }
 
 export const api = {
-  // 1. Get all donations
-  async getDonations(params?: { category?: string; status?: string; search?: string }): Promise<FoodDonation[]> {
-    const query = new URLSearchParams();
-    if (params?.category && params.category !== 'All') query.append('category', params.category);
-    if (params?.status && params.status !== 'all') query.append('status', params.status);
-    if (params?.search) query.append('search', params.search);
+  baseUrl: API_BASE_URL,
 
-    const res = await apiFetch(`${API_BASE_URL}/donations?${query.toString()}`);
-    if (!res.ok) throw await apiError(res, 'Request failed');
-    const data = await res.json();
-    return data.map(transformBackendDonation);
-  },
+  health: () => request<{ status: string; database: string }>('/health'),
 
-  // 2. Get donation by ID
-  async getDonationById(id: string): Promise<FoodDonation> {
-    const res = await apiFetch(`${API_BASE_URL}/donations/${id}`);
-    if (!res.ok) throw await apiError(res, 'Request failed');
-    const data = await res.json();
-    return transformBackendDonation(data);
-  },
-
-  // 3. Create donation
-  async createDonation(payload: any): Promise<FoodDonation> {
-    const body = {
-      food_name: payload.foodName,
-      category: payload.category,
-      quantity: Number(payload.quantity),
-      unit: payload.unit,
-      description: payload.description || '',
-      food_type: 'Prepared',
-      storage_information: payload.storageDetails || '',
-      temperature_requirement: payload.temperatureRequirement || 'ambient',
-      pickup_location: payload.location?.address || payload.pickupLocation,
-      pickup_area: payload.location?.area || payload.pickupArea || 'Downtown',
-      distance_miles: payload.location?.distanceMiles || 1.8,
-      pickup_deadline: payload.pickupDeadline,
-      donor_id: payload.donorId || 'user-donor-01',
-      donor_name: payload.donorName || "L'Atelier Culinary & Banquet Group",
-      donor_type: payload.donorType || 'Commercial Kitchen',
-      image_url: payload.imageUrl
-    };
-
-    const res = await apiFetch(`${API_BASE_URL}/donations`, {
+  listDonations: (filters: DonationFilters = {}) =>
+    request<Donation[]>(`/donations${qs({ ...filters })}`, {}, 'Could not load donations'),
+  getDonation: (id: string) => request<Donation>(`/donations/${encodeURIComponent(id)}`, {}, 'Could not load donation'),
+  createDonation: (input: DonationInput) =>
+    request<Donation>('/donations', { method: 'POST', body: JSON.stringify(input) }, 'Could not publish donation'),
+  updateDonation: (id: string, changes: Partial<DonationInput>) =>
+    request<Donation>(`/donations/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(changes) }, 'Could not update donation'),
+  cancelDonation: (id: string) =>
+    request<{ message: string }>(`/donations/${encodeURIComponent(id)}`, { method: 'DELETE' }, 'Could not cancel donation'),
+  acceptDonation: (id: string, ngoId?: string) =>
+    request<Donation>(`/donations/${encodeURIComponent(id)}/accept`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
-
-    if (!res.ok) throw await apiError(res, 'Failed to create donation');
-    const data = await res.json();
-    return transformBackendDonation(data);
-  },
-
-  // 4. Accept donation (NGO workflow)
-  async acceptDonation(donationId: string, ngoId: string = 'NGO-102'): Promise<FoodDonation> {
-    const res = await apiFetch(`${API_BASE_URL}/donations/${donationId}/accept`, {
+      body: JSON.stringify(ngoId ? { ngo_id: ngoId } : {})
+    }, 'Could not accept donation'),
+  schedulePickup: (id: string, pickupTime: string, fleetAssigned?: string) =>
+    request<Donation>(`/donations/${encodeURIComponent(id)}/schedule-pickup`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ngo_id: ngoId })
-    });
-    if (!res.ok) throw await apiError(res, 'Failed to accept donation');
-    const data = await res.json();
-    return transformBackendDonation(data);
-  },
-
-  // 5. Update pickup status (workflow advancement)
-  async updateStatus(donationId: string, status: RescueStatus): Promise<FoodDonation> {
-    const res = await apiFetch(`${API_BASE_URL}/donations/${donationId}/status`, {
+      body: JSON.stringify({ pickup_time: pickupTime, ...(fleetAssigned ? { fleet_assigned: fleetAssigned } : {}) })
+    }, 'Could not schedule pickup'),
+  updateStatus: (id: string, status: RescueStatus) =>
+    request<Donation>(`/donations/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status })
-    });
-    if (!res.ok) throw await apiError(res, 'Failed to update status');
-    const data = await res.json();
-    return transformBackendDonation(data);
-  },
+    }, 'Could not update status'),
+  getAnalysis: (id: string) => request<UrgencyAnalysis>(`/donations/${encodeURIComponent(id)}/ai-analysis`),
+  getMatches: (id: string) => request<NGOMatch[]>(`/donations/${encodeURIComponent(id)}/match-ngos`),
+  getHistory: (id: string) => request<StatusEvent[]>(`/donations/${encodeURIComponent(id)}/history`),
 
-  // 5b. Schedule pickup specifically
-  async schedulePickup(donationId: string, pickupTime: string, fleetAssigned?: string): Promise<FoodDonation> {
-    const res = await apiFetch(`${API_BASE_URL}/donations/${donationId}/schedule-pickup`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ 
-        pickup_time: pickupTime,
-        fleet_assigned: fleetAssigned || 'Transit Van #04 (Refrigerated)'
-      })
-    });
-    if (!res.ok) throw await apiError(res, 'Failed to schedule pickup');
-    const data = await res.json();
-    return transformBackendDonation(data);
-  },
+  listNgos: () => request<NGO[]>('/ngos', {}, 'Could not load NGOs'),
+  getNgo: (id: string) => request<NGO>(`/ngos/${encodeURIComponent(id)}`),
+  updateNgo: (id: string, changes: Partial<Pick<NGO, 'contact_person' | 'phone' | 'availability' | 'active_drivers' | 'refrigerated_fleet' | 'daily_quota_meals' | 'fleet_assigned'>>) =>
+    request<NGO>(`/ngos/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(changes) }, 'Could not update NGO'),
 
-  // 5c. Complete rescue specifically
-  async completeRescue(donationId: string): Promise<FoodDonation> {
-    const res = await apiFetch(`${API_BASE_URL}/donations/${donationId}/complete`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' }
-    });
-    if (!res.ok) throw await apiError(res, 'Failed to complete rescue');
-    const data = await res.json();
-    return transformBackendDonation(data);
-  },
+  dashboardStats: () => request<DashboardStats>('/statistics/dashboard'),
+  impactStats: () => request<ImpactStats>('/statistics/impact'),
 
-  // 6. Get NGOs
-  async getNgos(): Promise<any[]> {
-    const res = await apiFetch(`${API_BASE_URL}/ngos`);
-    if (!res.ok) throw await apiError(res, 'Failed to fetch NGOs');
-    return await res.json();
-  },
-
-  // 7. Get Dashboard Statistics
-  async getDashboardStats(): Promise<any> {
-    const res = await apiFetch(`${API_BASE_URL}/statistics/dashboard`);
-    if (!res.ok) throw await apiError(res, 'Failed to fetch dashboard stats');
-    return await res.json();
-  },
-
-  // 8. Get Impact Statistics
-  async getImpactStats(): Promise<any> {
-    const res = await apiFetch(`${API_BASE_URL}/statistics/impact`);
-    if (!res.ok) throw await apiError(res, 'Failed to fetch impact stats');
-    return await res.json();
-  },
-
-  // 9. Get AI Urgency Analysis
-  async getAiAnalysis(donationId: string): Promise<any> {
-    const res = await apiFetch(`${API_BASE_URL}/donations/${donationId}/ai-analysis`);
-    if (!res.ok) throw await apiError(res, 'Failed to fetch AI analysis');
-    return await res.json();
-  },
-
-  // 10. Get NGO Matching Recommendations
-  async getMatchingNgos(donationId: string): Promise<any[]> {
-    const res = await apiFetch(`${API_BASE_URL}/donations/${donationId}/match-ngos`);
-    if (!res.ok) throw await apiError(res, 'Failed to fetch NGO matches');
-    return await res.json();
-  }
+  setNgoVerification: (id: string, status: VerificationStatus) =>
+    request<NGO>(`/admin/ngos/${encodeURIComponent(id)}/verification`, {
+      method: 'PATCH',
+      body: JSON.stringify({ verification_status: status })
+    }, 'Could not update verification'),
+  runExpirySweep: () =>
+    request<{ expired_count: number; donation_ids: string[] }>('/admin/expiry/run', { method: 'POST' }, 'Expiry sweep failed')
 };
-

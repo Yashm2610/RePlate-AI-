@@ -53,6 +53,7 @@ def list_donations(
     urgency: Optional[str] = Query(None, description="Live urgency level, or 'all'"),
     search: Optional[str] = Query(None, max_length=100, description="Matches food name, donor name or id"),
     donor_id: Optional[str] = Query(None, description="Only donations posted by this donor"),
+    ngo_id: Optional[str] = Query(None, description="Only donations claimed by this NGO"),
     limit: int = Query(200, ge=1, le=500),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
@@ -67,6 +68,7 @@ def list_donations(
         urgency=_enum_filter(UrgencyLevel, urgency, "urgency"),
         search=search.strip() if search else None,
         donor_id=donor_id,
+        ngo_id=ngo_id,
         limit=limit,
         offset=offset,
     )

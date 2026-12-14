@@ -9,10 +9,10 @@ Resume work from **"Next steps"** at the bottom.
 
 | Area | State |
 |---|---|
-| Backend tests | 95 passing (`cd backend && pytest`) |
+| Backend tests | 96 passing (`cd backend && pytest`) |
 | Frontend type check | passing (`npx tsc -b`) |
 | Branch | `feature/production-backend` (not pushed) |
-| Current phase | Phase 3 — frontend auth, real data, redesign |
+| Current phase | Phase 4 — lifecycle v2 (next) |
 
 ---
 
@@ -76,6 +76,41 @@ the public-suffix list), so an httpOnly refresh cookie would be a third-party co
 Safari/Chrome block. Tokens are kept in localStorage instead; XSS exposure is mitigated by short
 access tokens, rotation with reuse detection, and logout-all. Revisit if both move under one domain.
 
+### Phase 3 — Frontend auth, real data & redesign (done)
+- **Tooling note:** React Bits / 21st.dev / Motion MCP servers were *not* available in the session,
+  so none were used. Added only the `motion` npm package (React 18 compatible) for transitions;
+  React Bits was not added (its effects need gsap/three, unnecessary here).
+- **Design system:** tokens in `tailwind.config.js` + `src/index.css` (paper/forest/warm palette,
+  signal colours reserved for meaning, focus rings, reduced-motion override);
+  primitives in `src/components/ui.tsx` (Button, Badge, Card, Stat, Field with aria wiring,
+  accessible Modal with focus trap/Esc, Tabs, Alert, Empty/Error/Skeleton states).
+  `MotionConfig reducedMotion="user"` respects `prefers-reduced-motion`.
+- **Routing:** dependency-free hash router (`src/router.tsx`) with deep links, back/forward,
+  role-guarded routes, `?next=` return after sign-in, email links (`/?verify_email=`) mapped in.
+- **Auth UI:** sign in (+ labelled demo accounts), register donor/NGO (NGO details, pending
+  verification), forgot/reset password, verify email, verification banner, account page
+  (resend, reset link, sign out everywhere), session-expiry redirect.
+- **Real data only:** pages rebuilt on backend responses (types mirror the schemas): donor
+  dashboard (own donations, create/edit/cancel), NGO queue (server priority, filters, accept),
+  NGO rescues (schedule/collect/deliver), NGO profile (PATCH), admin overview/donations/NGO
+  verification/expiry sweep, donation detail (progress, server safety checklist, server NGO
+  matches, audit history), impact page with methodology. Polling (20–120 s) until Phase 5 WebSockets.
+- **Removed fabrication:** `mockData.ts`, client engines with hard-coded NGOs
+  (`matchingEngine`, `rescueRadar`, `urgencyEngine`, `engineTests`), "Inspected Safe" tags,
+  stock photos, fixed NGO-102, fake donor names, `alert()` ESG audit. Estimates are labelled.
+- **Assistant:** rule-based, answers from live API data (server urgency + matching), labelled
+  "no language model".
+- **Backend:** `GET /api/donations?ngo_id=` filter (+ test); mailer sends 7/8-bit text so links
+  survive in .eml files.
+
+**Verified:** pytest 96 passed; `npx tsc -b` + `npm run build` OK; headless Chrome (CDP) run against
+a live API + Vite on a seeded scratch DB: landing live numbers, route guard, NGO demo → accept →
+schedule → collect → deliver with activity log, assistant, sign-out, donor create (client
+validation + server error surfacing), admin pages, impact, UI registration → emailed link →
+verified, mobile 390 px layouts; zero console errors. The run found and fixed: an effect returning
+`scrollIntoView()`'s Promise (crash on drawer close), double-submit race between lifecycle
+buttons (now disabled while pending; the server's compare-and-set correctly returned 409).
+
 ---
 
 ## Phased plan for the master brief
@@ -86,7 +121,7 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 |---|---|---|---|
 | 1 | Backend foundation | ✅ done | — |
 | 2 | Auth completion | ✅ done — refresh tokens + logout (token revocation), email verification, password reset (token table), rate-limit login | Email provider choice (SMTP creds) — dev uses console mailer |
-| 3 | Frontend auth & real data | login/register pages, protected routes, role-based nav, remove hard-coded org names / fake metrics, loading/empty/error states, fix field mismatch & safety default text | — |
+| 3 | Frontend auth & real data | ✅ done — login/register pages, protected routes, role-based nav, remove hard-coded org names / fake metrics, loading/empty/error states, fix field mismatch & safety default text | — |
 | 4 | Lifecycle v2 | add MATCHED, REJECTED, rename PICKED_UP/DELIVERED (migration maps collected→picked_up, completed→delivered; API aliases kept), NGO reject, delivery confirmation, food-safety records, preparation time | Confirm status renames |
 | 5 | Notifications | `notifications` table + in-app API, idempotent outbox (unique event key), email via provider; WebSocket push with polling fallback | — |
 | 6 | Background jobs | Redis + Celery worker/beat consuming the outbox: expiry checks, reminders, analytics; core transactions stay synchronous | — |
@@ -111,7 +146,7 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 - No geocoding: frontend-created donations lack coordinates (matching falls back to donor-reported distance).
 - Rate limits are per process; with several workers/replicas the effective limit multiplies (Redis in Phase 6).
 - Email delivery needs SMTP settings; without them links go to the console/file mailer.
-- Frontend still shows hard-coded figures and org names (Phase 3).
+- No automated frontend tests yet (Phase 13); the CDP run above was manual/scripted outside the repo.
 - Not yet exercised against a live PostgreSQL instance (Phase 11 compose will do this).
 
 ## Owner decisions (2026-12-14)
@@ -122,6 +157,5 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 - Pace: commit each phase, continue phase by phase.
 
 ## Next steps
-1. Phase 3: sign-in / register / verify / reset screens, protected role-based navigation,
-   design system + redesign, remove hard-coded names and fake metrics, real dashboard data,
-   loading/empty/error states.
+1. Phase 4 (lifecycle v2): migration renaming collected→picked_up, completed→delivered with API
+   aliases; add matched/rejected; NGO reject; delivery confirmation; food-safety records.
