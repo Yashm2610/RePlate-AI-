@@ -152,9 +152,56 @@ class User(TimestampMixin, Base):
     organization: Mapped[str] = mapped_column(String(160), nullable=False)
     ngo_id: Mapped[Optional[str]] = mapped_column(ForeignKey("ngos.id", ondelete="RESTRICT"), index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # NULL until the user follows the verification link sent by email.
+    email_verified_at: Mapped[Optional[dt.datetime]] = mapped_column(UTCDateTime())
+    # Embedded in every access token; bumping it invalidates all outstanding access
+    # tokens (password reset, "log out everywhere") without a token blacklist.
+    token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
     ngo: Mapped[Optional[NGO]] = relationship(back_populates="users")
     donations: Mapped[list["Donation"]] = relationship(back_populates="donor")
+
+    @property
+    def email_verified(self) -> bool:
+        return self.email_verified_at is not None
+
+
+class RefreshToken(Base):
+    """Opaque, rotating refresh token; only its SHA-256 hash is stored.
+
+    Tokens descending from one sign-in share a ``family_id``. Presenting a token
+    that was already rotated (reuse) revokes the whole family, limiting the
+    damage a stolen refresh token can do.
+    """
+
+    __tablename__ = "refresh_tokens"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("RTK"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    family_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+    expires_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), nullable=False)
+    revoked_at: Mapped[Optional[dt.datetime]] = mapped_column(UTCDateTime())
+    user_agent: Mapped[Optional[str]] = mapped_column(String(255))
+
+
+class AuthToken(Base):
+    """Single-use token for email verification or password reset (hash stored only)."""
+
+    __tablename__ = "auth_tokens"
+    __table_args__ = (
+        CheckConstraint("purpose IN ('verify_email', 'reset_password')", name="purpose_valid"),
+        Index("ix_auth_tokens_user_purpose", "user_id", "purpose"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("ATK"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    purpose: Mapped[str] = mapped_column(String(32), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+    expires_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), nullable=False)
+    used_at: Mapped[Optional[dt.datetime]] = mapped_column(UTCDateTime())
 
 
 class Donation(TimestampMixin, Base):

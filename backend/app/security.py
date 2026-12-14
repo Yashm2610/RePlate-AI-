@@ -57,12 +57,13 @@ def verify_password(password: str, stored: str | None) -> bool:
 DUMMY_PASSWORD_HASH = hash_password(secrets.token_urlsafe(16))
 
 
-def create_access_token(user_id: str, role: str) -> tuple[str, int]:
+def create_access_token(user_id: str, role: str, token_version: int = 0) -> tuple[str, int]:
     now = dt.datetime.now(dt.timezone.utc)
     expires_in = settings.access_token_minutes * 60
     payload = {
         "sub": user_id,
         "role": role,
+        "ver": token_version,
         "iat": now,
         "exp": now + dt.timedelta(seconds=expires_in),
         "iss": "replate-ai",
@@ -79,3 +80,16 @@ def decode_access_token(token: str) -> dict:
         issuer="replate-ai",
         options={"require": ["sub", "exp", "iat"]},
     )
+
+
+def new_opaque_token() -> tuple[str, str]:
+    """Random URL-safe token and the SHA-256 hex digest that is stored instead of it.
+
+    256 bits of entropy make a fast hash appropriate here (unlike passwords).
+    """
+    raw = secrets.token_urlsafe(32)
+    return raw, hash_opaque_token(raw)
+
+
+def hash_opaque_token(raw: str) -> str:
+    return hashlib.sha256(raw.encode()).hexdigest()

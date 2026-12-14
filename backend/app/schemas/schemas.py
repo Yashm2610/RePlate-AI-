@@ -118,14 +118,34 @@ class UserOut(ORMModel):
     role: UserRole
     organization: str
     ngo_id: Optional[str] = None
+    email_verified: bool = False
     created_at: dt.datetime
 
 
 class TokenResponse(BaseModel):
     access_token: str
     token_type: Literal["bearer"] = "bearer"
-    expires_in: int = Field(..., description="Token lifetime in seconds.")
+    expires_in: int = Field(..., description="Access token lifetime in seconds.")
+    refresh_token: str = Field(..., description="Opaque single-use token for POST /api/auth/refresh. Rotated on every use.")
+    refresh_expires_in: int = Field(..., description="Refresh token lifetime in seconds.")
     user: UserOut
+
+
+class RefreshRequest(APIModel):
+    refresh_token: str = Field(..., min_length=10, max_length=200)
+
+
+class TokenRequest(APIModel):
+    token: str = Field(..., min_length=10, max_length=200)
+
+
+class PasswordResetRequest(APIModel):
+    email: str = Field(..., max_length=254)
+
+
+class PasswordResetConfirm(APIModel):
+    token: str = Field(..., min_length=10, max_length=200)
+    new_password: str = Field(..., min_length=8, max_length=128)
 
 
 # --------------------------------------------------------------------------- NGOs

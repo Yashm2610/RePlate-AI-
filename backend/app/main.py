@@ -37,6 +37,9 @@ async def lifespan(_: FastAPI):
         logger.warning("JWT_SECRET not set: using a random per-process secret (tokens reset on restart).")
     if settings.demo_mode:
         logger.warning("DEMO_MODE is ON: /api/auth/demo-login lets anyone act as any seeded role. Disable in production.")
+    if settings.is_production and settings.mail_backend in {"console", "file"}:
+        logger.warning("MAIL_BACKEND=%s in production: verification/reset emails are not delivered and their "
+                       "links are written to logs/disk. Configure MAIL_BACKEND=smtp.", settings.mail_backend)
     if settings.auto_migrate:
         upgrade_database()
     if settings.seed_on_startup:

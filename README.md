@@ -258,6 +258,10 @@ The FastAPI backend serves REST endpoints under the `/api` prefix. Reads are pub
 | `POST` | `/api/auth/register` | public | Donor or NGO sign-up (NGOs start *pending* verification) |
 | `POST` | `/api/auth/login` · `/api/auth/token` | public | Email/password sign-in (JSON · OAuth2 form for Swagger) |
 | `POST` | `/api/auth/demo-login` | public, DEMO_MODE only | Token for a seeded demo role (powers the role switcher) |
+| `POST` | `/api/auth/refresh` | refresh token | Rotate tokens (single use; reuse revokes the session) |
+| `POST` | `/api/auth/logout` · `/api/auth/logout-all` | refresh token · any user | End this session · every session |
+| `POST` | `/api/auth/verify-email` · `/api/auth/resend-verification` | token · any user | Email verification |
+| `POST` | `/api/auth/password-reset/request` · `/confirm` | public | Emailed single-use reset link (rate limited) |
 | `GET` | `/api/auth/me` | any user | Current account |
 | `GET` | `/health` | public | Liveness + database connectivity |
 | `GET` | `/api/donations` | public | List (`category`, `status`, `urgency`, `search`, `donor_id`, `limit`, `offset`) |
@@ -353,6 +357,10 @@ Copy `.env.example` to `.env` to configure your local environment:
 | `ACCESS_TOKEN_MINUTES` | `720` | Access token lifetime |
 | `CORS_ORIGINS` | localhost + `https://replate-ai.onrender.com` | Comma-separated allowed frontend origins (`*` is rejected) |
 | `DEMO_MODE` | `true` (dev) / `false` (prod) | Enables `/api/auth/demo-login` for the role switcher |
+| `ACCESS_TOKEN_MINUTES` / `REFRESH_TOKEN_DAYS` | `15` / `14` | Token lifetimes |
+| `REQUIRE_EMAIL_VERIFICATION` | `false` (dev) / `true` (prod) | Unverified accounts cannot perform writes |
+| `MAIL_BACKEND` | `console` | `console`, `file` or `smtp` (+ `SMTP_*`, `MAIL_FROM`, `FRONTEND_URL`) |
+| `LOGIN_MAX_ATTEMPTS` / `LOGIN_WINDOW_SECONDS` | `5` / `300` | Failed sign-in limit per email (per IP: 4x) |
 | `SEED_ON_STARTUP` | `true` (dev) / `false` (prod) | Seed demo data into an empty database at startup |
 | `AUTO_MIGRATE` | `true` | Run Alembic migrations at startup (set `false` if you run them as a release step) |
 | `ENABLE_DOCS` | `true` (dev) / `false` (prod) | Serve `/docs`, `/redoc` and `/openapi.json` |

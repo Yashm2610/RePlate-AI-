@@ -59,12 +59,22 @@ class DomainValidationError(AppError):
     code = "validation_error"
 
 
+class TooManyRequestsError(AppError):
+    status_code = 429
+    code = "too_many_requests"
+
+    def __init__(self, detail: str, *, retry_after: int, code: str | None = None):
+        super().__init__(detail, code=code)
+        self.retry_after = retry_after
+
+
 ERROR_RESPONSES = {
     401: {"description": "Missing or invalid bearer token"},
     403: {"description": "Authenticated but not allowed to perform this action"},
     404: {"description": "Resource not found"},
     409: {"description": "Conflicts with the current state (e.g. invalid lifecycle transition, already claimed)"},
     422: {"description": "Request validation failed"},
+    429: {"description": "Rate limited; see the Retry-After header"},
 }
 
 
@@ -76,6 +86,8 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError):
         headers = {"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None
+        if isinstance(exc, TooManyRequestsError):
+            headers = {"Retry-After": str(exc.retry_after)}
         return _error(exc.status_code, exc.detail, exc.code, headers)
 
     @app.exception_handler(IntegrityError)

@@ -8,6 +8,7 @@ from fastapi import Depends
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
+from .config import settings
 from .database import get_db
 from .exceptions import ForbiddenError, UnauthorizedError
 from .models.enums import UserRole
@@ -31,6 +32,9 @@ def get_current_user(token: str | None = Depends(oauth2_scheme), db: Session = D
     user = db.get(User, payload["sub"])
     if user is None or not user.is_active:
         raise UnauthorizedError("Account not found or disabled.", code="invalid_token")
+    if payload.get("ver", 0) != user.token_version:
+        # Password reset or "log out everywhere" happened after this token was issued.
+        raise UnauthorizedError("Session revoked. Please sign in again.", code="token_revoked")
     return user
 
 
@@ -42,6 +46,8 @@ def require_roles(*roles: UserRole) -> Callable[..., User]:
         if user.role not in allowed:
             names = " or ".join(sorted(r.value for r in allowed))
             raise ForbiddenError(f"This action requires the {names} role.", code="insufficient_role")
+        if settings.require_email_verification and not user.email_verified and user.role != UserRole.ADMIN:
+            raise ForbiddenError("Please verify your email address first.", code="email_not_verified")
         return user
 
     return _checker

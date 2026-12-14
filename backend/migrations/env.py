@@ -32,6 +32,12 @@ def run_migrations_online() -> None:
     if connectable is None:
         connectable = build_engine(url)
     with connectable.connect() if hasattr(connectable, "connect") else connectable as connection:
+        is_sqlite = connection.dialect.name == "sqlite"
+        if is_sqlite:
+            # Batch mode rebuilds tables (copy, drop, rename); with FK enforcement on,
+            # dropping a referenced table fails. Must be set outside a transaction.
+            connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            connection.commit()  # close the implicit transaction so Alembic's commits for real
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
@@ -40,6 +46,12 @@ def run_migrations_online() -> None:
         )
         with context.begin_transaction():
             context.run_migrations()
+        if is_sqlite:
+            violations = connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
+            connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+            connection.commit()
+            if violations:
+                raise RuntimeError(f"Migration left foreign key violations: {violations[:5]}")
 
 
 if context.is_offline_mode():

@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { FoodDonation, RescueStatus, UserRole, ToastMessage } from '../types';
 import { INITIAL_DONATIONS } from '../data/mockData';
-import { api } from '../services/api';
+import { api, auth, getSession, onSessionChange } from '../services/api';
 
 interface AppContextType {
   donations: FoodDonation[];
@@ -66,8 +66,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     refreshDonations();
-    // Writes require a bearer token; sign in as the demo account for the saved role.
-    api.ensureDemoSession(userRole).catch((err) => console.warn('Demo sign-in unavailable:', err));
+    // Writes require a bearer token; in demo deployments sign in as the saved role's demo account.
+    const session = getSession();
+    if (!session || (session.demo && session.user.role !== userRole)) {
+      auth.demoLogin(userRole).catch((err) => console.warn('Demo sign-in unavailable:', err));
+    }
+    return onSessionChange((_session, reason) => {
+      if (reason === 'expired') addToast('error', 'Session expired', 'Please sign in again.');
+    });
   }, []);
 
   const setUserRole = (role: UserRole) => {
@@ -77,7 +83,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch (e) {
       console.error('Failed to save role to localStorage', e);
     }
-    api.switchDemoRole(role)
+    auth.demoLogin(role)
       .then(() => addToast('info', 'Demo Role Switched', `Operating as: ${role.toUpperCase()}`))
       .catch((err) => addToast('error', 'Sign-in Failed', err?.message || 'Could not sign in as the demo account.'));
   };

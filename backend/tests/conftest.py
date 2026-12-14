@@ -16,6 +16,8 @@ os.environ.update(
         "SEED_ON_STARTUP": "false",
         "AUTO_MIGRATE": "false",
         "LOG_LEVEL": "WARNING",
+        "MAIL_BACKEND": "memory",
+        "ACCESS_TOKEN_MINUTES": "15",
     }
 )
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -38,8 +40,15 @@ def iso_in(hours: float) -> str:
 
 @pytest.fixture(autouse=True)
 def fresh_db():
+    from app import mailer
+    from app.routes import auth as auth_routes
+
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
+    mailer.SENT_MESSAGES.clear()
+    auth_routes.login_limiter.clear()
+    auth_routes.ip_login_limiter.clear()
+    auth_routes.mail_limiter.clear()
     yield
 
 

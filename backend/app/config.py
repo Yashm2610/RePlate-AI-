@@ -50,7 +50,7 @@ def _normalise_db_url(url: str) -> str:
 class Settings:
     env: str
     database_url: str
-    jwt_secret: str
+    jwt_secret: str = field(repr=False)
     jwt_algorithm: str
     access_token_minutes: int
     cors_origins: list[str]
@@ -60,6 +60,21 @@ class Settings:
     enable_docs: bool
     log_level: str
     claimed_expiry_grace_minutes: int
+    refresh_token_days: int = 14
+    email_verification_hours: int = 48
+    password_reset_minutes: int = 60
+    require_email_verification: bool = False
+    frontend_url: str = "http://localhost:5173"
+    mail_backend: str = "console"  # console | file | smtp | memory (tests)
+    mail_from: str = "RePlate AI <no-reply@replate.local>"
+    mail_file_dir: str = ""
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = field(default="", repr=False)
+    smtp_starttls: bool = True
+    login_max_attempts: int = 5
+    login_window_seconds: int = 300
     jwt_secret_is_ephemeral: bool = field(default=False)
 
     @property
@@ -96,7 +111,7 @@ def load_settings() -> Settings:
         database_url=_normalise_db_url(os.getenv("DATABASE_URL", "").strip() or f"sqlite:///{DEFAULT_SQLITE_PATH.as_posix()}"),
         jwt_secret=jwt_secret,
         jwt_algorithm="HS256",
-        access_token_minutes=_int("ACCESS_TOKEN_MINUTES", 12 * 60),
+        access_token_minutes=_int("ACCESS_TOKEN_MINUTES", 15),
         cors_origins=cors_origins,
         demo_mode=_bool("DEMO_MODE", not production),
         seed_on_startup=_bool("SEED_ON_STARTUP", not production),
@@ -104,8 +119,28 @@ def load_settings() -> Settings:
         enable_docs=_bool("ENABLE_DOCS", not production),
         log_level=os.getenv("LOG_LEVEL", "INFO").upper(),
         claimed_expiry_grace_minutes=_int("CLAIMED_EXPIRY_GRACE_MINUTES", 30),
+        refresh_token_days=_int("REFRESH_TOKEN_DAYS", 14),
+        email_verification_hours=_int("EMAIL_VERIFICATION_HOURS", 48),
+        password_reset_minutes=_int("PASSWORD_RESET_MINUTES", 60),
+        require_email_verification=_bool("REQUIRE_EMAIL_VERIFICATION", production),
+        frontend_url=os.getenv("FRONTEND_URL", "http://localhost:5173").strip().rstrip("/"),
+        mail_backend=os.getenv("MAIL_BACKEND", "console").strip().lower(),
+        mail_from=os.getenv("MAIL_FROM", "RePlate AI <no-reply@replate.local>").strip(),
+        mail_file_dir=os.getenv("MAIL_FILE_DIR", str(BACKEND_DIR / "outbox_mail")).strip(),
+        smtp_host=os.getenv("SMTP_HOST", "").strip(),
+        smtp_port=_int("SMTP_PORT", 587),
+        smtp_username=os.getenv("SMTP_USERNAME", "").strip(),
+        smtp_password=os.getenv("SMTP_PASSWORD", ""),
+        smtp_starttls=_bool("SMTP_STARTTLS", True),
+        login_max_attempts=_int("LOGIN_MAX_ATTEMPTS", 5),
+        login_window_seconds=_int("LOGIN_WINDOW_SECONDS", 300),
         jwt_secret_is_ephemeral=ephemeral,
     )
 
 
 settings = load_settings()
+
+if settings.mail_backend not in {"console", "file", "smtp", "memory"}:
+    raise RuntimeError("MAIL_BACKEND must be one of: console, file, smtp, memory.")
+if settings.mail_backend == "smtp" and not settings.smtp_host:
+    raise RuntimeError("MAIL_BACKEND=smtp requires SMTP_HOST.")

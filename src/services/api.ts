@@ -9,79 +9,248 @@ const API_BASE_URL = (
 ).replace(/\/+$/, '');
 
 // ---------------------------------------------------------------------------
-// Authentication: the backend requires a bearer token for every write.
-// In demo mode the role switcher signs in as the seeded account for that role.
+// Authentication & session management
+//
+// The backend issues a short-lived access token (JWT, ~15 min) and an opaque
+// refresh token that rotates on every use. Both are kept in localStorage so a
+// session survives reloads; this trades some XSS exposure for working across
+// the separate frontend/backend origins (cross-site cookies are blocked by
+// modern browsers). Rotation + reuse detection on the server limit the damage
+// of a leaked refresh token, and "sign out everywhere" revokes all of them.
 // ---------------------------------------------------------------------------
-const TOKEN_STORAGE_KEY = 'replate_ai_session_v1';
+const SESSION_STORAGE_KEY = 'replate_ai_session_v2';
+const LEGACY_SESSION_KEY = 'replate_ai_session_v1';
+const REFRESH_MARGIN_MS = 30_000;
 
-interface StoredSession {
-  token: string;
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
   role: UserRole;
-  expiresAt: number;
+  organization: string;
+  ngo_id: string | null;
+  email_verified: boolean;
+  created_at: string;
 }
 
-function loadSession(): StoredSession | null {
+export interface Session {
+  accessToken: string;
+  refreshToken: string;
+  accessExpiresAt: number;
+  user: AuthUser;
+  /** Signed in through the demo role switcher (DEMO_MODE backends only). */
+  demo: boolean;
+}
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  retryAfter?: number;
+  constructor(message: string, status: number, code?: string, retryAfter?: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.retryAfter = retryAfter;
+  }
+}
+
+type SessionListener = (session: Session | null, reason?: 'expired' | 'signed-out' | 'signed-in' | 'refreshed') => void;
+const listeners = new Set<SessionListener>();
+let currentSession: Session | null = readStoredSession();
+let refreshInFlight: Promise<Session | null> | null = null;
+
+function readStoredSession(): Session | null {
   try {
-    const raw = localStorage.getItem(TOKEN_STORAGE_KEY);
-    const session = raw ? (JSON.parse(raw) as StoredSession) : null;
-    return session && session.expiresAt > Date.now() + 60_000 ? session : null;
+    localStorage.removeItem(LEGACY_SESSION_KEY); // pre-refresh-token format
+    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Session) : null;
+    return parsed?.refreshToken && parsed.user ? parsed : null;
   } catch {
     return null;
   }
 }
 
-function saveSession(session: StoredSession | null) {
+function setSession(session: Session | null, reason?: Parameters<SessionListener>[1]) {
+  currentSession = session;
   try {
-    if (session) localStorage.setItem(TOKEN_STORAGE_KEY, JSON.stringify(session));
-    else localStorage.removeItem(TOKEN_STORAGE_KEY);
+    if (session) localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+    else localStorage.removeItem(SESSION_STORAGE_KEY);
   } catch {
-    /* storage unavailable: token stays in memory only */
+    /* storage unavailable: session stays in memory only */
   }
+  listeners.forEach((fn) => fn(session, reason));
 }
 
-async function apiError(res: Response, fallback: string): Promise<Error> {
+// Keep tabs in sync: signing out in one tab signs out the others.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key !== SESSION_STORAGE_KEY) return;
+    currentSession = readStoredSession();
+    listeners.forEach((fn) => fn(currentSession, currentSession ? 'refreshed' : 'signed-out'));
+  });
+}
+
+export function getSession(): Session | null {
+  return currentSession;
+}
+
+export function onSessionChange(fn: SessionListener): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+async function apiError(res: Response, fallback: string): Promise<ApiError> {
+  let message = `${fallback} (${res.status})`;
+  let code: string | undefined;
   try {
     const body = await res.json();
-    if (typeof body?.detail === 'string') return new Error(body.detail);
-    if (Array.isArray(body?.detail) && body.detail[0]?.msg) return new Error(body.detail[0].msg);
+    code = typeof body?.code === 'string' ? body.code : undefined;
+    if (typeof body?.detail === 'string') message = body.detail;
+    else if (Array.isArray(body?.detail) && body.detail[0]?.msg) {
+      const loc = body.detail[0].loc?.slice(1).join('.');
+      message = loc ? `${loc}: ${body.detail[0].msg}` : body.detail[0].msg;
+    }
   } catch {
     /* non-JSON body */
   }
-  return new Error(`${fallback} (${res.status})`);
+  if (res.status === 0 || res.status >= 500) message = message || 'Server unavailable. Please try again.';
+  const retry = Number(res.headers.get('Retry-After')) || undefined;
+  return new ApiError(message, res.status, code, retry);
 }
 
-async function demoLogin(role: UserRole): Promise<StoredSession> {
-  const res = await apiFetch(`${API_BASE_URL}/auth/demo-login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ role })
-  });
-  if (!res.ok) throw await apiError(res, 'Demo sign-in failed');
-  const data = await res.json();
-  const session = { token: data.access_token, role, expiresAt: Date.now() + data.expires_in * 1000 };
-  saveSession(session);
-  return session;
+function sessionFromTokens(data: any, demo: boolean): Session {
+  return {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token,
+    accessExpiresAt: Date.now() + data.expires_in * 1000,
+    user: data.user,
+    demo
+  };
+}
+
+async function postJson(path: string, body: unknown, fallback: string): Promise<any> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+  } catch {
+    throw new ApiError('Cannot reach the RePlate server. Check your connection and try again.', 0, 'network_error');
+  }
+  if (!res.ok) throw await apiError(res, fallback);
+  return res.status === 204 ? null : res.json();
+}
+
+/** Exchange the refresh token for a new pair. Concurrent callers share one request. */
+async function refreshSession(): Promise<Session | null> {
+  if (refreshInFlight) return refreshInFlight;
+  const session = currentSession;
+  if (!session) return null;
+  refreshInFlight = (async () => {
+    try {
+      const data = await postJson('/auth/refresh', { refresh_token: session.refreshToken }, 'Session refresh failed');
+      const next = sessionFromTokens(data, session.demo);
+      setSession(next, 'refreshed');
+      return next;
+    } catch (err) {
+      // Network failure: keep the session and let the caller surface the error.
+      if (err instanceof ApiError && err.status === 0) throw err;
+      setSession(null, 'expired');
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
+}
+
+async function validAccessToken(): Promise<string | null> {
+  if (!currentSession) return null;
+  if (currentSession.accessExpiresAt - Date.now() > REFRESH_MARGIN_MS) return currentSession.accessToken;
+  return (await refreshSession())?.accessToken ?? null;
 }
 
 async function apiFetch(url: string, init: RequestInit = {}, retry = true): Promise<Response> {
-  const session = loadSession();
+  const token = await validAccessToken();
   const headers = new Headers(init.headers);
-  if (session) headers.set('Authorization', `Bearer ${session.token}`);
-  const res = await fetch(url, { ...init, headers });
-  // Token expired or backend restarted with a new secret: sign in again once.
-  if (res.status === 401 && retry) {
-    const role = session?.role ?? (localStorage.getItem('replate_ai_role_v1') as UserRole | null);
-    if (role) {
-      try {
-        await demoLogin(role);
-        return apiFetch(url, init, false);
-      } catch {
-        /* fall through with the original 401 */
-      }
-    }
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  let res: Response;
+  try {
+    res = await fetch(url, { ...init, headers });
+  } catch {
+    throw new ApiError('Cannot reach the RePlate server. Check your connection and try again.', 0, 'network_error');
+  }
+  // Access token rejected (revoked, backend secret rotated): refresh once and retry.
+  if (res.status === 401 && retry && currentSession) {
+    const refreshed = await refreshSession();
+    if (refreshed) return apiFetch(url, init, false);
   }
   return res;
 }
+
+export const auth = {
+  async login(email: string, password: string): Promise<Session> {
+    const session = sessionFromTokens(await postJson('/auth/login', { email, password }, 'Sign-in failed'), false);
+    setSession(session, 'signed-in');
+    return session;
+  },
+  async register(payload: {
+    name: string;
+    email: string;
+    password: string;
+    role: 'donor' | 'ngo';
+    organization: string;
+    ngo?: Record<string, unknown>;
+  }): Promise<Session> {
+    const session = sessionFromTokens(await postJson('/auth/register', payload, 'Registration failed'), false);
+    setSession(session, 'signed-in');
+    return session;
+  },
+  async demoLogin(role: UserRole): Promise<Session> {
+    const session = sessionFromTokens(await postJson('/auth/demo-login', { role }, 'Demo sign-in failed'), true);
+    setSession(session, 'signed-in');
+    return session;
+  },
+  async logout(): Promise<void> {
+    const session = currentSession;
+    setSession(null, 'signed-out');
+    if (session) {
+      // Best effort: the local session is already gone even if the server is unreachable.
+      await postJson('/auth/logout', { refresh_token: session.refreshToken }, 'Sign-out failed').catch(() => undefined);
+    }
+  },
+  async logoutEverywhere(): Promise<void> {
+    const res = await apiFetch(`${API_BASE_URL}/auth/logout-all`, { method: 'POST' });
+    if (!res.ok && res.status !== 401) throw await apiError(res, 'Sign-out failed');
+    setSession(null, 'signed-out');
+  },
+  async me(): Promise<AuthUser> {
+    const res = await apiFetch(`${API_BASE_URL}/auth/me`);
+    if (!res.ok) throw await apiError(res, 'Could not load your account');
+    const user = (await res.json()) as AuthUser;
+    if (currentSession) setSession({ ...currentSession, user }, 'refreshed');
+    return user;
+  },
+  async verifyEmail(token: string): Promise<AuthUser> {
+    const user = (await postJson('/auth/verify-email', { token }, 'Verification failed')) as AuthUser;
+    if (currentSession && currentSession.user.id === user.id) setSession({ ...currentSession, user }, 'refreshed');
+    return user;
+  },
+  async resendVerification(): Promise<string> {
+    const res = await apiFetch(`${API_BASE_URL}/auth/resend-verification`, { method: 'POST' });
+    if (!res.ok) throw await apiError(res, 'Could not send verification email');
+    return (await res.json()).message;
+  },
+  async requestPasswordReset(email: string): Promise<string> {
+    return (await postJson('/auth/password-reset/request', { email }, 'Request failed')).message;
+  },
+  async confirmPasswordReset(token: string, newPassword: string): Promise<string> {
+    return (await postJson('/auth/password-reset/confirm', { token, new_password: newPassword }, 'Reset failed')).message;
+  }
+};
 
 // Transform backend donation entity into frontend FoodDonation interface
 export function transformBackendDonation(item: any): FoodDonation {
@@ -119,15 +288,6 @@ export function transformBackendDonation(item: any): FoodDonation {
 }
 
 export const api = {
-  // Auth (demo role switcher)
-  async ensureDemoSession(role: UserRole): Promise<void> {
-    const session = loadSession();
-    if (!session || session.role !== role) await demoLogin(role);
-  },
-  async switchDemoRole(role: UserRole): Promise<void> {
-    await demoLogin(role);
-  },
-
   // 1. Get all donations
   async getDonations(params?: { category?: string; status?: string; search?: string }): Promise<FoodDonation[]> {
     const query = new URLSearchParams();

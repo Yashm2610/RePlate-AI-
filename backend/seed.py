@@ -73,6 +73,7 @@ def seed_database():
         ]
         for u in users:
             u.password_hash = demo_password_hash
+            u.email_verified_at = datetime.datetime.now(datetime.timezone.utc)  # curated demo accounts
         db.add_all(users)
 
         # 2. NGOs (6 or more verified NGOs)

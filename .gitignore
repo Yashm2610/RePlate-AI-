@@ -55,3 +55,6 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
+
+# Development mail captured by MAIL_BACKEND=file
+backend/outbox_mail/
