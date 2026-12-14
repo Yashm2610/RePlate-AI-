@@ -14,7 +14,10 @@ export type RescueStatus =
   | 'accepted' 
   | 'pickup_scheduled' 
   | 'collected' 
-  | 'completed';
+  | 'completed'
+  // Terminal states set by the backend (donor/admin cancellation, automatic expiry)
+  | 'cancelled'
+  | 'expired';
 
 export type UserRole = 'donor' | 'ngo' | 'admin';
 

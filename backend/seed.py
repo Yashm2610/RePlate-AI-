@@ -1,34 +1,78 @@
+"""Demo data for RePlate AI.
+
+Usage (from the backend folder):
+    python seed.py            # migrate + seed an empty database
+    python seed.py --reset    # wipe all rows and re-seed (fresh deadlines for demos)
+
+Seeded accounts have no password (they can only be used through
+``POST /api/auth/demo-login`` in DEMO_MODE) unless SEED_DEMO_PASSWORD is set,
+in which case every seeded account gets that password.
+"""
 import datetime
+import logging
 import os
 import sys
 
 # Add parent directory to sys.path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from app.database import SessionLocal, engine, Base
-from app.models.models import User, Donation, NGO, DonationRequest, RescueRecord
+from sqlalchemy import delete, func, select
+
+from app.database import Base, SessionLocal
+from app.models.enums import DonationStatus
+from app.models.models import User, Donation, NGO, DonationRequest, DonationStatusEvent, RescueRecord
+from app.policy import to_kg
+from app.security import hash_password
+
+logger = logging.getLogger("replate.seed")
+
+# Approximate San Francisco coordinates so distance-based matching is meaningful.
+DONATION_COORDINATES = {
+    "DON-8492": (37.7890, -122.4010),
+    "DON-8495": (37.7946, -122.3999),
+    "DON-8488": (37.7699, -122.4469),
+    "DON-8481": (37.7520, -122.3880),
+    "DON-8475": (37.7680, -122.3900),
+    "DON-8469": (37.7400, -122.3800),
+    "DON-8452": (37.7840, -122.4080),
+    "DON-8440": (37.8080, -122.4170),
+    "DON-8435": (37.7870, -122.4570),
+    "DON-8422": (37.7300, -122.4500),
+    "DON-8410": (37.7920, -122.4030),
+}
+
+
+def reset_database():
+    """Delete all rows (children first). Schema is left intact."""
+    with SessionLocal() as db:
+        for table in reversed(Base.metadata.sorted_tables):
+            db.execute(delete(table))
+        db.commit()
+
 
 def seed_database():
-    Base.metadata.create_all(bind=engine)
     db = SessionLocal()
 
     try:
         # Check if already seeded
-        if db.query(User).count() > 0:
-            print("Database already contains data, skipping seed.")
+        if db.execute(select(func.count()).select_from(User)).scalar_one() > 0:
+            logger.info("Database already contains data, skipping seed.")
             return
 
-        print("Seeding RePlate AI database...")
+        logger.info("Seeding RePlate AI database...")
+        demo_password_hash = hash_password(os.environ["SEED_DEMO_PASSWORD"]) if os.getenv("SEED_DEMO_PASSWORD") else None
 
         # 1. Users (Donors, NGOs, Admin)
         users = [
             User(id="user-donor-01", name="Elena Vance", email="elena@latelier.com", role="donor", organization="L'Atelier Boulangerie & Cafe"),
             User(id="user-donor-02", name="Marcus Sterling", email="marcus@grandhyatt.com", role="donor", organization="The Grand Hyatt Pavilion"),
             User(id="user-donor-03", name="Sarah Jenkins", email="sjenkins@verdantgrocers.com", role="donor", organization="Verdant Harvest Grocers"),
-            User(id="user-ngo-01", name="David Chen", email="dchen@citybread.org", role="ngo", organization="City Bread & Shelter Relief"),
-            User(id="user-ngo-02", name="Elena Rostova", email="elena@southsidefood.org", role="ngo", organization="Southside Family Food Alliance"),
+            User(id="user-ngo-01", name="David Chen", email="dchen@citybread.org", role="ngo", organization="City Bread & Shelter Relief", ngo_id="NGO-102"),
+            User(id="user-ngo-02", name="Elena Rostova", email="elena@southsidefood.org", role="ngo", organization="Southside Family Food Alliance", ngo_id="NGO-108"),
             User(id="user-admin-01", name="Platform Administrator", email="admin@replate.ai", role="admin", organization="RePlate Autonomous Dispatch Operations"),
         ]
+        for u in users:
+            u.password_hash = demo_password_hash
         db.add_all(users)
 
         # 2. NGOs (6 or more verified NGOs)
@@ -145,7 +189,7 @@ def seed_database():
         db.add_all(ngos)
 
         # 3. Donations (11 with different categories, urgencies, and statuses)
-        now = datetime.datetime.utcnow()
+        now = datetime.datetime.now(datetime.timezone.utc)
         donations = [
             Donation(
                 id="DON-8492",
@@ -390,6 +434,9 @@ def seed_database():
                 image_url="https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=600&q=80"
             )
         ]
+        for d in donations:
+            d.latitude, d.longitude = DONATION_COORDINATES[d.id]
+            d.created_at = d.updated_at = now - datetime.timedelta(hours=1)
         db.add_all(donations)
 
         # 4. Donation Requests & Rescue Records
@@ -398,7 +445,6 @@ def seed_database():
                 id="REQ-001",
                 donation_id="DON-8488",
                 ngo_id="NGO-102",
-                status="accepted",
                 created_at=now - datetime.timedelta(minutes=45),
                 updated_at=now - datetime.timedelta(minutes=45)
             ),
@@ -406,7 +452,6 @@ def seed_database():
                 id="REQ-002",
                 donation_id="DON-8481",
                 ngo_id="NGO-108",
-                status="pickup_scheduled",
                 pickup_time=now + datetime.timedelta(hours=2),
                 created_at=now - datetime.timedelta(hours=2),
                 updated_at=now - datetime.timedelta(hours=1)
@@ -415,7 +460,6 @@ def seed_database():
                 id="REQ-003",
                 donation_id="DON-8469",
                 ngo_id="NGO-105",
-                status="collected",
                 created_at=now - datetime.timedelta(hours=4),
                 updated_at=now - datetime.timedelta(hours=2)
             ),
@@ -423,7 +467,6 @@ def seed_database():
                 id="REQ-004",
                 donation_id="DON-8452",
                 ngo_id="NGO-102",
-                status="completed",
                 created_at=now - datetime.timedelta(hours=8),
                 updated_at=now - datetime.timedelta(hours=3)
             ),
@@ -431,7 +474,6 @@ def seed_database():
                 id="REQ-005",
                 donation_id="DON-8410",
                 ngo_id="NGO-102",
-                status="completed",
                 created_at=now - datetime.timedelta(hours=10),
                 updated_at=now - datetime.timedelta(hours=4)
             )
@@ -445,6 +487,7 @@ def seed_database():
                 donation_id="DON-8452",
                 ngo_id="NGO-102",
                 quantity_rescued=150.0,
+                food_rescued_kg=to_kg(150.0, "bottles"),
                 meals_rescued=150,
                 carbon_saved_kg=120.0,
                 completed_at=now - datetime.timedelta(hours=3)
@@ -454,6 +497,7 @@ def seed_database():
                 donation_id="DON-8410",
                 ngo_id="NGO-102",
                 quantity_rescued=40.0,
+                food_rescued_kg=to_kg(40.0, "salad bowls"),
                 meals_rescued=40,
                 carbon_saved_kg=48.0,
                 completed_at=now - datetime.timedelta(hours=4)
@@ -461,14 +505,35 @@ def seed_database():
         ]
         db.add_all(completed_records)
 
-        db.commit()
-        print("Database successfully seeded with 11 donations, 6 NGOs, and completed rescues!")
+        # Audit trail: record how each seeded donation reached its current status.
+        path = [DonationStatus.AVAILABLE, DonationStatus.ACCEPTED, DonationStatus.PICKUP_SCHEDULED,
+                DonationStatus.COLLECTED, DonationStatus.COMPLETED]
+        for d in donations:
+            target = DonationStatus(d.status)
+            steps = path[: path.index(target) + 1]
+            previous = None
+            for step in steps:
+                db.add(DonationStatusEvent(donation_id=d.id, from_status=previous, to_status=step,
+                                           note="Seeded demo data", created_at=d.created_at))
+                previous = step
 
-    except Exception as e:
+        db.commit()
+        logger.info("Database seeded with %d donations, %d NGOs and %d completed rescues.",
+                    len(donations), len(ngos), len(completed_records))
+
+    except Exception:
         db.rollback()
-        print(f"Error seeding database: {e}")
+        logger.exception("Error seeding database")
+        raise
     finally:
         db.close()
 
+
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    from app.migrate import upgrade_database
+
+    upgrade_database()
+    if "--reset" in sys.argv:
+        reset_database()
     seed_database()

@@ -1,61 +1,128 @@
+import logging
 import os
 import sys
+import time
+import uuid
+from contextlib import asynccontextmanager
 
-# Ensure backend folder is in sys.path
+# Ensure the backend folder is importable (for `seed` and `uvicorn app.main:app` from any cwd).
 backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if backend_dir not in sys.path:
     sys.path.insert(0, backend_dir)
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import Depends, FastAPI, Request  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+from fastapi.responses import JSONResponse  # noqa: E402
+from sqlalchemy import text  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
 
-from app.database import engine, Base
-from app.routes.routes import router as api_router
-from seed import seed_database
+from app.config import settings  # noqa: E402
+from app.database import get_db  # noqa: E402
+from app.exceptions import register_exception_handlers  # noqa: E402
+from app.routes.routes import router as api_router  # noqa: E402
 
-# Ensure database tables exist and seed on startup if clean
-Base.metadata.create_all(bind=engine)
-try:
-    seed_database()
-except Exception as e:
-    print(f"Seed note: {e}")
+logging.basicConfig(
+    level=settings.log_level,
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
+logging.getLogger("alembic.runtime.plugins").setLevel(logging.WARNING)
+logger = logging.getLogger("replate")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    from app.migrate import upgrade_database
+
+    if settings.jwt_secret_is_ephemeral:
+        logger.warning("JWT_SECRET not set: using a random per-process secret (tokens reset on restart).")
+    if settings.demo_mode:
+        logger.warning("DEMO_MODE is ON: /api/auth/demo-login lets anyone act as any seeded role. Disable in production.")
+    if settings.auto_migrate:
+        upgrade_database()
+    if settings.seed_on_startup:
+        from seed import seed_database
+
+        seed_database()
+    yield
+
+
+API_DESCRIPTION = """
+Food-rescue network API connecting food donors with NGOs.
+
+**Authentication**: obtain a bearer token from `POST /api/auth/login` (or the
+*Authorize* button, which uses `/api/auth/token`). Read endpoints are public;
+anything that changes data requires a token and the right role:
+
+| Role  | Can |
+|-------|-----|
+| donor | publish, edit and cancel **own** donations |
+| ngo   | accept donations for **own** verified NGO, schedule, collect, complete them; update own NGO profile |
+| admin | everything, incl. NGO verification and manual expiry |
+
+**Errors** always look like `{"detail": "...", "code": "..."}`.
+
+**Lifecycle**: `available → accepted → pickup_scheduled → collected → completed`,
+with `cancelled` (donor/admin) and `expired` (automatic, once the pickup deadline passes).
+
+All timestamps are ISO-8601 in UTC (`Z` suffix).
+"""
 
 app = FastAPI(
     title="RePlate AI API",
-    description="Intelligent Food Rescue Network Platform API",
-    version="1.0.0"
+    description=API_DESCRIPTION,
+    version="2.0.0",
+    lifespan=lifespan,
+    docs_url="/docs" if settings.enable_docs else None,
+    redoc_url="/redoc" if settings.enable_docs else None,
+    openapi_url="/openapi.json" if settings.enable_docs else None,
 )
 
-# CORS Configuration for local and deployed frontend integration
-allowed_origins = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "http://localhost:3000",
-    "https://replate-ai.onrender.com",
-    "https://replate-ai-backend.onrender.com",
-    "*"
-]
-
+# Bearer tokens (not cookies) are used, so credentials are not needed and
+# origins are an explicit allow-list (configure with CORS_ORIGINS).
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=allowed_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=settings.cors_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+    expose_headers=["X-Request-ID"],
 )
 
+
+@app.middleware("http")
+async def request_context(request: Request, call_next):
+    request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+    request.state.request_id = request_id
+    started = time.perf_counter()
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
+    logger.info(
+        "%s %s -> %s (%.0f ms) [%s]",
+        request.method, request.url.path, response.status_code, (time.perf_counter() - started) * 1000, request_id,
+    )
+    return response
+
+
+register_exception_handlers(app)
 app.include_router(api_router)
 
-@app.get("/")
+
+@app.get("/", tags=["Health"], include_in_schema=False)
 def root():
     return {
         "service": "RePlate AI Backend",
-        "version": "1.0.0",
+        "version": app.version,
         "status": "operational",
-        "docs_url": "/docs"
+        "docs_url": "/docs" if settings.enable_docs else None,
     }
 
-@app.get("/health")
-@app.get("/api/health")
-def health_check():
-    return {"status": "healthy"}
+
+@app.get("/health", tags=["Health"], summary="Liveness and database connectivity")
+@app.get("/api/health", tags=["Health"], include_in_schema=False)
+def health_check(db: Session = Depends(get_db)):
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception:
+        logger.exception("Health check: database unreachable")
+        return JSONResponse(status_code=503, content={"status": "unhealthy", "database": "unreachable"})
+    return {"status": "healthy", "database": "ok"}

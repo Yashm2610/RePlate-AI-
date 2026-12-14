@@ -66,6 +66,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     refreshDonations();
+    // Writes require a bearer token; sign in as the demo account for the saved role.
+    api.ensureDemoSession(userRole).catch((err) => console.warn('Demo sign-in unavailable:', err));
   }, []);
 
   const setUserRole = (role: UserRole) => {
@@ -75,7 +77,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch (e) {
       console.error('Failed to save role to localStorage', e);
     }
-    addToast('info', 'Demo Role Switched', `Operating as: ${role.toUpperCase()}`);
+    api.switchDemoRole(role)
+      .then(() => addToast('info', 'Demo Role Switched', `Operating as: ${role.toUpperCase()}`))
+      .catch((err) => addToast('error', 'Sign-in Failed', err?.message || 'Could not sign in as the demo account.'));
   };
 
   const addToast = (type: 'success' | 'error' | 'info', title: string, message: string) => {

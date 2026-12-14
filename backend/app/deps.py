@@ -1,0 +1,47 @@
+"""FastAPI dependencies for authentication and role-based authorization."""
+from __future__ import annotations
+
+from typing import Callable
+
+import jwt
+from fastapi import Depends
+from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy.orm import Session
+
+from .database import get_db
+from .exceptions import ForbiddenError, UnauthorizedError
+from .models.enums import UserRole
+from .models.models import User
+from .security import decode_access_token
+
+# tokenUrl powers the "Authorize" button in Swagger UI.
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/token", auto_error=False)
+
+
+def get_current_user(token: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
+    if not token:
+        raise UnauthorizedError("Authentication required.", code="not_authenticated")
+    try:
+        payload = decode_access_token(token)
+    except jwt.ExpiredSignatureError:
+        raise UnauthorizedError("Session expired. Please sign in again.", code="token_expired")
+    except jwt.PyJWTError:
+        raise UnauthorizedError("Invalid authentication token.", code="invalid_token")
+
+    user = db.get(User, payload["sub"])
+    if user is None or not user.is_active:
+        raise UnauthorizedError("Account not found or disabled.", code="invalid_token")
+    return user
+
+
+def require_roles(*roles: UserRole) -> Callable[..., User]:
+    """Dependency factory: ``Depends(require_roles(UserRole.ADMIN))``."""
+    allowed = set(roles)
+
+    def _checker(user: User = Depends(get_current_user)) -> User:
+        if user.role not in allowed:
+            names = " or ".join(sorted(r.value for r in allowed))
+            raise ForbiddenError(f"This action requires the {names} role.", code="insufficient_role")
+        return user
+
+    return _checker

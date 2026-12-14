@@ -130,9 +130,9 @@ RePlate AI adheres to ethical AI food safety principles: **Never claim food is s
 | Capability | Engine Type | Deterministic Logic / Criteria |
 | :--- | :--- | :--- |
 | **Urgency Classification** | Deterministic Decay Model | Evaluates category half-life ($W_{cat}$), hours to deadline, storage temperature (`hot-holding`, `chilled`, `ambient`), and volume yield. |
-| **NGO Matching** | Multi-Factor Algorithmic Matcher | 0–100 score: Proximity ($\le 2\text{ mi} = 30\text{ pts}$), Category compatibility ($30\text{ pts}$), Daily intake capacity ($20\text{ pts}$), Fleet handling ($20\text{ pts}$). |
+| **NGO Matching** | Multi-Factor Algorithmic Matcher | 0–100 score: Proximity per NGO via haversine distance ($\le 3.2\text{ km} = 30\text{ pts}$), Category compatibility ($30\text{ pts}$), capacity remaining today ($20\text{ pts}$), Fleet handling ($20\text{ pts}$). Unverified, off-duty, category-mismatched or unreachable-before-deadline NGOs are marked ineligible with reasons. |
 | **Rescue Assistant** | NLP Query Interpreter | Evaluates user prompts against live application state; returns transparent data-grounded answers with fallback source attribution. |
-| **External LLM Integration** | Optional Gemini API / Provider | Configured via `GEMINI_API_KEY`. If unconfigured, the system automatically falls back to deterministic rule-based algorithms with zero user interruption. |
+| **External LLM Integration** | *Planned* | Not implemented yet: all intelligence is deterministic and rule-based. `GEMINI_API_KEY` is reserved for a future integration. |
 
 ---
 
@@ -198,18 +198,22 @@ RePlate AI adheres to ethical AI food safety principles: **Never claim food is s
 c:/codebenders/
 ├── backend/
 │   ├── app/
-│   │   ├── ai/
-│   │   │   └── engine.py         # Urgency decay & NGO matching algorithms
-│   │   ├── models/
-│   │   │   └── models.py         # SQLAlchemy models (User, Donation, NGO, Rescue)
-│   │   ├── routes/
-│   │   │   └── routes.py         # FastAPI REST endpoints & workflow handlers
-│   │   ├── schemas/
-│   │   │   └── schemas.py        # Pydantic validation schemas
-│   │   ├── database.py           # SQLite connection & session maker
-│   │   └── main.py               # FastAPI application entry & CORS middleware
-│   ├── seed.py                   # Realistic seed data generator
-│   └── requirements.txt          # Python dependencies
+│   │   ├── ai/engine.py          # Deterministic urgency & food-safety engine
+│   │   ├── models/               # SQLAlchemy models + domain enums
+│   │   ├── routes/               # HTTP layer: auth, donations, ngos, stats, admin
+│   │   ├── schemas/schemas.py    # Pydantic request/response contracts
+│   │   ├── services/             # Business logic: lifecycle, matching, expiry, stats, accounts
+│   │   ├── config.py             # Environment-driven settings
+│   │   ├── database.py           # Engine, sessions, UTC datetime type
+│   │   ├── security.py / deps.py # Password hashing, JWT, auth & role dependencies
+│   │   ├── exceptions.py         # Domain errors -> consistent JSON responses
+│   │   ├── policy.py             # Food-safety windows & impact factors
+│   │   └── main.py               # App factory, middleware, lifespan (migrate + seed)
+│   ├── migrations/               # Alembic schema migrations
+│   ├── tests/                    # pytest suite (auth, lifecycle, matching, expiry, ...)
+│   ├── seed.py                   # Demo data (`python seed.py --reset` for fresh deadlines)
+│   ├── requirements.txt          # Runtime dependencies
+│   └── requirements-dev.txt      # + test dependencies
 ├── src/
 │   ├── components/
 │   │   ├── AiAssistantDrawer.tsx # Slide-out NLP inquiry assistant
@@ -247,25 +251,34 @@ c:/codebenders/
 
 ## API Reference
 
-The FastAPI backend serves REST endpoints under the `/api` prefix:
+The FastAPI backend serves REST endpoints under the `/api` prefix. Reads are public; every write needs a bearer token (`Authorization: Bearer <token>`) and the right role. Errors always have the shape `{"detail": "...", "code": "..."}` and all timestamps are UTC ISO-8601 (`Z`).
 
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/api/health` | Service health status check |
-| `GET` | `/api/donations` | List donations (supports `category`, `status`, `search` filters) |
-| `POST` | `/api/donations` | Create a new donation with future deadline validation |
-| `GET` | `/api/donations/{id}` | Retrieve specific donation details |
-| `PATCH` | `/api/donations/{id}` | Update donation attributes |
-| `DELETE` | `/api/donations/{id}` | Mark a donation as cancelled |
-| `POST` | `/api/donations/{id}/accept` | NGO claims an available donation |
-| `POST` | `/api/donations/{id}/schedule-pickup` | Schedule transport ETA and vehicle allocation |
-| `PATCH` | `/api/donations/{id}/status` | Advance chain-of-custody status |
-| `POST` | `/api/donations/{id}/complete` | Complete rescue and write into `RescueRecord` |
-| `GET` | `/api/donations/{id}/ai-analysis` | Compute urgency score and safety handling advice |
-| `GET` | `/api/donations/{id}/match-ngos` | Retrieve ranked compatible NGOs with explanations |
-| `GET` | `/api/ngos` | List verified relief organizations |
-| `GET` | `/api/statistics/dashboard` | Active donation counts and meal capacity |
-| `GET` | `/api/statistics/impact` | Cumulative ESG impact and carbon offset metrics |
+| Method | Endpoint | Who | Description |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/auth/register` | public | Donor or NGO sign-up (NGOs start *pending* verification) |
+| `POST` | `/api/auth/login` · `/api/auth/token` | public | Email/password sign-in (JSON · OAuth2 form for Swagger) |
+| `POST` | `/api/auth/demo-login` | public, DEMO_MODE only | Token for a seeded demo role (powers the role switcher) |
+| `GET` | `/api/auth/me` | any user | Current account |
+| `GET` | `/health` | public | Liveness + database connectivity |
+| `GET` | `/api/donations` | public | List (`category`, `status`, `urgency`, `search`, `donor_id`, `limit`, `offset`) |
+| `POST` | `/api/donations` | donor, admin | Publish a donation (identity, urgency and meals are server-assigned) |
+| `GET` | `/api/donations/{id}` | public | Donation details incl. live urgency |
+| `PATCH` | `/api/donations/{id}` | owner, admin | Edit descriptive fields while still available (no status changes) |
+| `DELETE` | `/api/donations/{id}` | owner, admin | Cancel (soft) before collection |
+| `POST` | `/api/donations/{id}/accept` | NGO (verified), admin | Atomic claim: concurrent claims get `409` |
+| `POST` | `/api/donations/{id}/schedule-pickup` | claiming NGO, admin | Schedule/reschedule pickup before the deadline |
+| `PATCH` | `/api/donations/{id}/status` | per transition | Advance the lifecycle (validated state machine) |
+| `POST` | `/api/donations/{id}/complete` | claiming NGO, admin | Complete rescue and write the `RescueRecord` |
+| `GET` | `/api/donations/{id}/history` | any user | Lifecycle audit trail |
+| `GET` | `/api/donations/{id}/ai-analysis` | public | Urgency score and food-safety advice |
+| `GET` | `/api/donations/{id}/match-ngos` | public | Ranked NGOs with eligibility, distance, ETA and explanations |
+| `GET` | `/api/ngos` · `/api/ngos/{id}` | public | NGO directory |
+| `PATCH` | `/api/ngos/{id}` | own NGO staff, admin | Availability, fleet, capacity, categories |
+| `GET` | `/api/statistics/dashboard` · `/impact` | public | Counters and impact from completed rescues only |
+| `PATCH` | `/api/admin/ngos/{id}/verification` | admin | Verify / reject an NGO |
+| `POST` | `/api/admin/expiry/run` | admin | Expire overdue donations now |
+
+**Donation lifecycle:** `available → accepted → pickup_scheduled → collected → completed`, plus `cancelled` (donor/admin, before collection) and `expired` (automatic: available donations at the deadline, claimed ones after a 30-minute grace period; collected food never expires).
 
 *Interactive Swagger documentation is available at `http://127.0.0.1:8000/docs`.*
 
@@ -304,15 +317,24 @@ venv\Scripts\activate
 # Linux/macOS:
 source venv/bin/activate
 
-# Install requirements
-pip install -r requirements.txt
+# Install requirements (requirements-dev.txt adds the test tools)
+pip install -r requirements-dev.txt
 
-# Seed the database with realistic sample records
+# Optional: migrate + seed explicitly (the server also does this on startup in development).
+# Use --reset to wipe and re-seed with fresh pickup deadlines before a demo.
 python seed.py
 
 # Launch FastAPI development server
 uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+
+# Run the test suite
+pytest
 ```
+
+Schema changes are managed with Alembic: after editing `app/models`, run
+`alembic revision --autogenerate -m "describe change"`, review the file in `migrations/versions/`, then `alembic upgrade head`.
+
+> **Upgrading from the pre-auth version:** the default database file moved from `backend/app/replate.db` to `backend/replate.sqlite3`. The old file is no longer read and can be deleted.
 *Backend runs on `http://127.0.0.1:8000`.*
 
 ---
@@ -325,8 +347,19 @@ Copy `.env.example` to `.env` to configure your local environment:
 | :--- | :--- | :--- |
 | `VITE_API_URL` | `http://127.0.0.1:8000/api` | Target backend REST URL for frontend API calls |
 | `PORT` | `5173` | Local Vite dev server port |
-| `DATABASE_URL` | `sqlite:///./app/replate.db` | SQLAlchemy database connection string |
-| `GEMINI_API_KEY` | *(Optional)* | Key for generative AI enhancements (falls back gracefully) |
+| `ENV` | `development` | `production` turns off demo login, auto-seeding and API docs by default, and requires `JWT_SECRET` |
+| `DATABASE_URL` | `sqlite:///backend/replate.sqlite3` | SQLAlchemy URL. Use PostgreSQL in production (`postgres://` URLs from Render are accepted) |
+| `JWT_SECRET` | random per process (dev) | Token signing key, at least 32 characters. **Required in production** |
+| `ACCESS_TOKEN_MINUTES` | `720` | Access token lifetime |
+| `CORS_ORIGINS` | localhost + `https://replate-ai.onrender.com` | Comma-separated allowed frontend origins (`*` is rejected) |
+| `DEMO_MODE` | `true` (dev) / `false` (prod) | Enables `/api/auth/demo-login` for the role switcher |
+| `SEED_ON_STARTUP` | `true` (dev) / `false` (prod) | Seed demo data into an empty database at startup |
+| `AUTO_MIGRATE` | `true` | Run Alembic migrations at startup (set `false` if you run them as a release step) |
+| `ENABLE_DOCS` | `true` (dev) / `false` (prod) | Serve `/docs`, `/redoc` and `/openapi.json` |
+| `CLAIMED_EXPIRY_GRACE_MINUTES` | `30` | Grace after the deadline before an accepted-but-uncollected donation expires |
+| `SEED_DEMO_PASSWORD` | *(unset)* | If set, seeded accounts can also sign in with this password |
+| `LOG_LEVEL` | `INFO` | Python logging level |
+| `GEMINI_API_KEY` | *(reserved)* | Not used yet. Reserved for a future LLM integration |
 
 ---
 

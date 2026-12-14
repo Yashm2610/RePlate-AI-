@@ -1,101 +1,267 @@
-import datetime
-from sqlalchemy import Column, String, Integer, Float, DateTime, ForeignKey, Text, Boolean
-from sqlalchemy.orm import relationship
-from ..database import Base
+"""Relational model for RePlate AI.
 
-class User(Base):
-    __tablename__ = "users"
+Entity overview::
 
-    id = Column(String, primary_key=True, index=True)
-    name = Column(String, nullable=False)
-    email = Column(String, unique=True, index=True, nullable=False)
-    role = Column(String, nullable=False) # 'donor', 'ngo', 'admin'
-    organization = Column(String, nullable=False)
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    NGO 1──* NGOCategory           (accepted food categories, normalised)
+    NGO 1──* User (role=ngo)       (staff accounts acting for an NGO)
+    User 1──* Donation             (role=donor; donations they posted)
+    Donation 1──0..1 DonationRequest  (the NGO claim; unique per donation)
+    Donation 1──0..1 RescueRecord     (impact record written on completion)
+    Donation 1──* DonationStatusEvent (append-only lifecycle audit trail)
 
-    donations = relationship("Donation", back_populates="donor")
+Table and column names of the original schema are kept so existing API
+consumers and seed data map one-to-one.
+"""
+from __future__ import annotations
 
+import datetime as dt
+import uuid
+from typing import Iterable, Optional
 
-class Donation(Base):
-    __tablename__ = "donations"
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Enum as SAEnum,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-    id = Column(String, primary_key=True, index=True)
-    donor_id = Column(String, ForeignKey("users.id"), nullable=True)
-    donor_name = Column(String, nullable=False)
-    donor_type = Column(String, default="Commercial Kitchen")
-    food_name = Column(String, nullable=False)
-    category = Column(String, nullable=False)
-    quantity = Column(Float, nullable=False)
-    unit = Column(String, nullable=False)
-    description = Column(Text, default="")
-    food_type = Column(String, default="Prepared")
-    storage_information = Column(Text, default="")
-    temperature_requirement = Column(String, default="ambient")
-    pickup_location = Column(String, nullable=False)
-    pickup_area = Column(String, default="Downtown")
-    distance_miles = Column(Float, default=2.0)
-    pickup_deadline = Column(DateTime, nullable=False)
-    status = Column(String, default="available") # available, accepted, pickup_scheduled, collected, completed
-    urgency = Column(String, default="medium")
-    estimated_meals = Column(Integer, default=50)
-    image_url = Column(String, nullable=True)
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
-
-    donor = relationship("User", back_populates="donations")
-    requests = relationship("DonationRequest", back_populates="donation")
-    rescue_record = relationship("RescueRecord", back_populates="donation", uselist=False)
+from ..database import Base, UTCDateTime, utcnow
+from .enums import (
+    DonationStatus,
+    FoodCategory,
+    NGOAvailability,
+    TemperatureRequirement,
+    UrgencyLevel,
+    UserRole,
+    VerificationStatus,
+)
 
 
-class NGO(Base):
+def new_id(prefix: str) -> str:
+    """Collision-resistant public identifier (48 random bits), e.g. ``DON-1A2B3C4D5E6F``."""
+    return f"{prefix}-{uuid.uuid4().hex[:12].upper()}"
+
+
+def enum_column(enum_cls, name: str) -> SAEnum:
+    """Portable enum: VARCHAR + CHECK constraint (no native PG enum to migrate)."""
+    return SAEnum(
+        enum_cls,
+        name=name,
+        native_enum=False,
+        create_constraint=True,
+        length=32,
+        values_callable=lambda e: [m.value for m in e],
+        validate_strings=True,
+    )
+
+
+class TimestampMixin:
+    created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False)
+    updated_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class NGO(TimestampMixin, Base):
     __tablename__ = "ngos"
+    __table_args__ = (
+        CheckConstraint("daily_quota_meals > 0", name="daily_quota_positive"),
+        CheckConstraint("active_drivers >= 0", name="drivers_non_negative"),
+        CheckConstraint("rating >= 0 AND rating <= 5", name="rating_range"),
+        CheckConstraint("latitude IS NULL OR (latitude >= -90 AND latitude <= 90)", name="latitude_range"),
+        CheckConstraint("longitude IS NULL OR (longitude >= -180 AND longitude <= 180)", name="longitude_range"),
+    )
 
-    id = Column(String, primary_key=True, index=True)
-    name = Column(String, nullable=False)
-    contact_person = Column(String, default="Director")
-    phone = Column(String, default="+1 (555) 000-0000")
-    address = Column(String, nullable=False)
-    latitude = Column(Float, default=37.7749)
-    longitude = Column(Float, default=-122.4194)
-    capacity = Column(String, nullable=False) # e.g. "800 meals/day"
-    daily_quota_meals = Column(Integer, default=800)
-    accepted_categories = Column(String, default="Cooked Meals,Bakery & Pastry,Fresh Produce") # comma separated
-    availability = Column(String, default="active") # active, busy, off-duty
-    active_drivers = Column(Integer, default=4)
-    refrigerated_fleet = Column(Boolean, default=True)
-    fleet_assigned = Column(String, default="Transit Van #01")
-    rating = Column(Float, default=4.9)
-    verification_status = Column(String, default="verified") # verified, pending
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("NGO"))
+    name: Mapped[str] = mapped_column(String(160), nullable=False, unique=True)
+    contact_person: Mapped[str] = mapped_column(String(120), nullable=False, default="Director")
+    phone: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    address: Mapped[str] = mapped_column(String(255), nullable=False)
+    latitude: Mapped[Optional[float]] = mapped_column(Float)
+    longitude: Mapped[Optional[float]] = mapped_column(Float)
+    capacity: Mapped[str] = mapped_column(String(60), nullable=False)  # display label, e.g. "800 meals/day"
+    daily_quota_meals: Mapped[int] = mapped_column(Integer, nullable=False, default=800)
+    availability: Mapped[NGOAvailability] = mapped_column(
+        enum_column(NGOAvailability, "ngo_availability"), nullable=False, default=NGOAvailability.ACTIVE
+    )
+    active_drivers: Mapped[int] = mapped_column(Integer, nullable=False, default=4)
+    refrigerated_fleet: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    fleet_assigned: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    rating: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    verification_status: Mapped[VerificationStatus] = mapped_column(
+        enum_column(VerificationStatus, "verification_status"), nullable=False, default=VerificationStatus.PENDING, index=True
+    )
 
-    requests = relationship("DonationRequest", back_populates="ngo")
-    rescue_records = relationship("RescueRecord", back_populates="ngo")
+    category_links: Mapped[list["NGOCategory"]] = relationship(
+        back_populates="ngo", cascade="all, delete-orphan", lazy="selectin"
+    )
+    users: Mapped[list["User"]] = relationship(back_populates="ngo")
+    requests: Mapped[list["DonationRequest"]] = relationship(back_populates="ngo")
+    rescue_records: Mapped[list["RescueRecord"]] = relationship(back_populates="ngo")
+
+    # Compatibility shim: callers may still read/write a list or "a,b,c" string.
+    @property
+    def accepted_categories(self) -> list[FoodCategory]:
+        order = list(FoodCategory)
+        return sorted((link.category for link in self.category_links), key=order.index)
+
+    @accepted_categories.setter
+    def accepted_categories(self, value: str | Iterable[str | FoodCategory]) -> None:
+        items = value.split(",") if isinstance(value, str) else value
+        seen: list[FoodCategory] = []
+        for item in items:
+            cat = FoodCategory(item.strip() if isinstance(item, str) else item)
+            if cat not in seen:
+                seen.append(cat)
+        self.category_links = [NGOCategory(category=c) for c in seen]
+
+    @property
+    def is_verified(self) -> bool:
+        return self.verification_status == VerificationStatus.VERIFIED
 
 
-class DonationRequest(Base):
+class NGOCategory(Base):
+    __tablename__ = "ngo_categories"
+
+    ngo_id: Mapped[str] = mapped_column(ForeignKey("ngos.id", ondelete="CASCADE"), primary_key=True)
+    category: Mapped[FoodCategory] = mapped_column(enum_column(FoodCategory, "food_category"), primary_key=True)
+
+    ngo: Mapped[NGO] = relationship(back_populates="category_links")
+
+
+class User(TimestampMixin, Base):
+    __tablename__ = "users"
+    __table_args__ = (
+        # NGO staff must belong to an NGO; other roles must not.
+        CheckConstraint(
+            "(role = 'ngo' AND ngo_id IS NOT NULL) OR (role != 'ngo' AND ngo_id IS NULL)",
+            name="ngo_link_matches_role",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("USR"))
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    email: Mapped[str] = mapped_column(String(254), nullable=False, unique=True, index=True)
+    # NULL means the account cannot sign in with a password (e.g. demo seed accounts).
+    password_hash: Mapped[Optional[str]] = mapped_column(String(255))
+    role: Mapped[UserRole] = mapped_column(enum_column(UserRole, "user_role"), nullable=False)
+    organization: Mapped[str] = mapped_column(String(160), nullable=False)
+    ngo_id: Mapped[Optional[str]] = mapped_column(ForeignKey("ngos.id", ondelete="RESTRICT"), index=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+    ngo: Mapped[Optional[NGO]] = relationship(back_populates="users")
+    donations: Mapped[list["Donation"]] = relationship(back_populates="donor")
+
+
+class Donation(TimestampMixin, Base):
+    __tablename__ = "donations"
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="quantity_positive"),
+        CheckConstraint("estimated_meals >= 0", name="meals_non_negative"),
+        CheckConstraint("distance_miles IS NULL OR distance_miles >= 0", name="distance_non_negative"),
+        CheckConstraint("latitude IS NULL OR (latitude >= -90 AND latitude <= 90)", name="latitude_range"),
+        CheckConstraint("longitude IS NULL OR (longitude >= -180 AND longitude <= 180)", name="longitude_range"),
+        Index("ix_donations_status_deadline", "status", "pickup_deadline"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("DON"))
+    donor_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True)
+    donor_name: Mapped[str] = mapped_column(String(160), nullable=False)  # snapshot of the posting organisation
+    donor_type: Mapped[str] = mapped_column(String(60), nullable=False, default="Commercial Kitchen")
+    food_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    category: Mapped[FoodCategory] = mapped_column(enum_column(FoodCategory, "food_category"), nullable=False)
+    quantity: Mapped[float] = mapped_column(Float, nullable=False)
+    unit: Mapped[str] = mapped_column(String(60), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    food_type: Mapped[str] = mapped_column(String(60), nullable=False, default="Prepared")
+    storage_information: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    temperature_requirement: Mapped[TemperatureRequirement] = mapped_column(
+        enum_column(TemperatureRequirement, "temperature_requirement"), nullable=False, default=TemperatureRequirement.AMBIENT
+    )
+    pickup_location: Mapped[str] = mapped_column(String(255), nullable=False)
+    pickup_area: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    latitude: Mapped[Optional[float]] = mapped_column(Float)
+    longitude: Mapped[Optional[float]] = mapped_column(Float)
+    distance_miles: Mapped[Optional[float]] = mapped_column(Float)  # donor-reported fallback when no coordinates
+    pickup_deadline: Mapped[dt.datetime] = mapped_column(UTCDateTime(), nullable=False, index=True)
+    status: Mapped[DonationStatus] = mapped_column(
+        enum_column(DonationStatus, "donation_status"), nullable=False, default=DonationStatus.AVAILABLE
+    )
+    # Snapshot taken at creation; API responses recompute urgency live for active donations.
+    urgency: Mapped[UrgencyLevel] = mapped_column(enum_column(UrgencyLevel, "urgency_level"), nullable=False)
+    estimated_meals: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    image_url: Mapped[Optional[str]] = mapped_column(String(1024))
+
+    donor: Mapped[User] = relationship(back_populates="donations")
+    claim: Mapped[Optional["DonationRequest"]] = relationship(
+        back_populates="donation", uselist=False, cascade="all, delete-orphan"
+    )
+    rescue_record: Mapped[Optional["RescueRecord"]] = relationship(
+        back_populates="donation", uselist=False, cascade="all, delete-orphan"
+    )
+    events: Mapped[list["DonationStatusEvent"]] = relationship(
+        back_populates="donation", cascade="all, delete-orphan", order_by="DonationStatusEvent.id"
+    )
+
+
+class DonationRequest(TimestampMixin, Base):
+    """An NGO's claim on a donation. At most one per donation (unique FK)."""
+
     __tablename__ = "donation_requests"
 
-    id = Column(String, primary_key=True, index=True)
-    donation_id = Column(String, ForeignKey("donations.id"), nullable=False)
-    ngo_id = Column(String, ForeignKey("ngos.id"), nullable=False)
-    pickup_time = Column(DateTime, nullable=True)
-    status = Column(String, default="accepted") # accepted, pickup_scheduled, collected, completed
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("REQ"))
+    donation_id: Mapped[str] = mapped_column(
+        ForeignKey("donations.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    ngo_id: Mapped[str] = mapped_column(ForeignKey("ngos.id", ondelete="RESTRICT"), nullable=False, index=True)
+    claimed_by_user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    pickup_time: Mapped[Optional[dt.datetime]] = mapped_column(UTCDateTime())
+    fleet_assigned: Mapped[Optional[str]] = mapped_column(String(120))
 
-    donation = relationship("Donation", back_populates="requests")
-    ngo = relationship("NGO", back_populates="requests")
+    donation: Mapped[Donation] = relationship(back_populates="claim")
+    ngo: Mapped[NGO] = relationship(back_populates="requests")
 
 
 class RescueRecord(Base):
     __tablename__ = "rescue_records"
+    __table_args__ = (
+        CheckConstraint("quantity_rescued > 0", name="quantity_positive"),
+        CheckConstraint("meals_rescued >= 0", name="meals_non_negative"),
+        CheckConstraint("carbon_saved_kg >= 0", name="carbon_non_negative"),
+    )
 
-    id = Column(String, primary_key=True, index=True)
-    donation_id = Column(String, ForeignKey("donations.id"), unique=True, nullable=False)
-    ngo_id = Column(String, ForeignKey("ngos.id"), nullable=False)
-    quantity_rescued = Column(Float, nullable=False)
-    meals_rescued = Column(Integer, default=50)
-    carbon_saved_kg = Column(Float, default=80.0)
-    completed_at = Column(DateTime, default=datetime.datetime.utcnow)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("REC"))
+    donation_id: Mapped[str] = mapped_column(
+        ForeignKey("donations.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    ngo_id: Mapped[str] = mapped_column(ForeignKey("ngos.id", ondelete="RESTRICT"), nullable=False, index=True)
+    quantity_rescued: Mapped[float] = mapped_column(Float, nullable=False)
+    food_rescued_kg: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    meals_rescued: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    carbon_saved_kg: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    completed_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False, index=True)
 
-    donation = relationship("Donation", back_populates="rescue_record")
-    ngo = relationship("NGO", back_populates="rescue_records")
+    donation: Mapped[Donation] = relationship(back_populates="rescue_record")
+    ngo: Mapped[NGO] = relationship(back_populates="rescue_records")
 
+
+class DonationStatusEvent(Base):
+    """Append-only audit trail of every lifecycle transition."""
+
+    __tablename__ = "donation_status_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    donation_id: Mapped[str] = mapped_column(
+        ForeignKey("donations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    from_status: Mapped[Optional[DonationStatus]] = mapped_column(enum_column(DonationStatus, "from_status_value"))
+    to_status: Mapped[DonationStatus] = mapped_column(enum_column(DonationStatus, "to_status_value"), nullable=False)
+    actor_user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    note: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False)
+
+    donation: Mapped[Donation] = relationship(back_populates="events")

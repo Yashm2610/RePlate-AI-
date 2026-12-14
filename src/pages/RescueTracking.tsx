@@ -82,7 +82,7 @@ export const RescueTracking: React.FC<RescueTrackingProps> = ({
   };
 
   const handleStepClick = async (status: RescueStatus) => {
-    if (isUpdating) return;
+    if (isUpdating || currentStepIndex === -1) return;
     setIsUpdating(true);
     try {
       await updateDonationStatus(donation.id, status);
@@ -129,7 +129,12 @@ export const RescueTracking: React.FC<RescueTrackingProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {currentStepIndex < WORKFLOW_STEPS.length - 1 ? (
+            {currentStepIndex === -1 ? (
+              <div className="px-4 py-2.5 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 text-xs font-bold flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4" />
+                {donation.status === 'expired' ? 'Expired: pickup deadline passed' : 'Donation cancelled'}
+              </div>
+            ) : currentStepIndex < WORKFLOW_STEPS.length - 1 ? (
               <button
                 onClick={handleAdvanceStep}
                 className="px-5 py-3 bg-forest-800 hover:bg-forest-900 text-white rounded-xl text-xs font-bold shadow-premium flex items-center gap-2 transition-transform active:scale-95"
