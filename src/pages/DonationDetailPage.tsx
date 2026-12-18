@@ -10,8 +10,9 @@ import { Alert, Badge, Button, Card, CardHeader, ErrorState, Modal, SkeletonRows
 import { DeadlineText, StatusBadge, UrgencyBadge, WorkflowProgress } from '../components/donation';
 import { SchedulePickupModal } from '../components/SchedulePickupModal';
 import { DeliveryTimeline } from '../components/DeliveryTimeline';
+import { NextStepGuide, nextStep } from '../components/NextStepGuide';
 import { DonationFormModal } from '../components/DonationFormModal';
-import { cn, formatDateTime, formatNumber, formatRelative, STATUS_META, TEMPERATURE_LABEL } from '../utils';
+import { cn, formatDateTime, formatNumber, formatRelative, TEMPERATURE_LABEL } from '../utils';
 
 function goBack() {
   if (window.history.length > 1) window.history.back();
@@ -88,7 +89,7 @@ export function DonationDetailPage({ id }: { id: string }) {
 
       <Card className="mb-6 p-5">
         <WorkflowProgress status={d.status} />
-        <p className="mt-3 text-sm text-warm-700">{STATUS_META[d.status].description}.</p>
+        {role && <NextStepGuide guide={nextStep(d, role, isOwner, isClaimer)} />}
       </Card>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
