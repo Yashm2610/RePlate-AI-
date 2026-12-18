@@ -9,6 +9,7 @@ import type { Donation } from '../types';
 import { Alert, Badge, Button, Card, CardHeader, ErrorState, Modal, SkeletonRows, Spinner } from '../components/ui';
 import { DeadlineText, StatusBadge, UrgencyBadge, WorkflowProgress } from '../components/donation';
 import { SchedulePickupModal } from '../components/SchedulePickupModal';
+import { DeliveryTimeline } from '../components/DeliveryTimeline';
 import { DonationFormModal } from '../components/DonationFormModal';
 import { cn, formatDateTime, formatNumber, formatRelative, STATUS_META, TEMPERATURE_LABEL } from '../utils';
 
@@ -20,7 +21,7 @@ function goBack() {
 export function DonationDetailPage({ id }: { id: string }) {
   const { user, role } = useApp();
   const donation = useResource(() => api.getDonation(id), [id], { pollMs: 30_000 });
-  const history = useResource(() => api.getHistory(id), [id, donation.data?.status]);
+  const history = useResource(() => api.getHistory(id), [id, donation.data?.status, donation.data?.updated_at]);
   const isActive = donation.data && ['available', 'accepted', 'pickup_scheduled'].includes(donation.data.status);
   const analysis = useResource(() => api.getAnalysis(id), [id]);
   const showMatches = role !== 'donor' && donation.data?.status === 'available';
@@ -206,22 +207,13 @@ export function DonationDetailPage({ id }: { id: string }) {
           </Card>
 
           <Card as="section">
-            <CardHeader title="Activity" />
+            <CardHeader title="Delivery timeline" />
             {history.loading && !history.data ? (
               <div className="p-5"><Spinner /></div>
             ) : history.error ? (
               <div className="p-5"><ErrorState error={history.error} onRetry={history.reload} /></div>
             ) : (
-              <ol className="relative space-y-4 p-5">
-                {(history.data ?? []).map((e, i) => (
-                  <li key={`${e.created_at}-${i}`} className="relative pl-5">
-                    <span className="absolute left-0 top-1.5 h-2 w-2 rounded-full bg-forest-600" aria-hidden />
-                    <p className="text-sm font-semibold">{STATUS_META[e.to_status].label}</p>
-                    {e.note && <p className="text-xs text-warm-800">{e.note}</p>}
-                    <p className="text-xs text-warm-600"><time dateTime={e.created_at}>{formatDateTime(e.created_at)}</time></p>
-                  </li>
-                ))}
-              </ol>
+              <DeliveryTimeline donation={d} events={history.data ?? []} />
             )}
           </Card>
         </div>
