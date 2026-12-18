@@ -45,7 +45,7 @@ export function NgoQueuePage() {
         ([open, matched]) => [...matched.filter((d) => d.matched_ngo?.id === myNgoId), ...open]
       ),
     [myNgoId],
-    { pollMs: 20_000 }
+    { pollMs: 20_000, live: true }
   );
   const [category, setCategory] = useState('all');
   const [urgency, setUrgency] = useState<'all' | UrgencyLevel>('all');
@@ -165,7 +165,7 @@ const RESCUE_STATUSES: Record<RescueView, RescueStatus[]> = {
 
 export function NgoRescuesPage() {
   const { user } = useApp();
-  const rescues = useResource(() => api.listDonations({ ngo_id: user!.ngo_id!, limit: 500 }), [user?.ngo_id], { pollMs: 30_000 });
+  const rescues = useResource(() => api.listDonations({ ngo_id: user!.ngo_id!, limit: 500 }), [user?.ngo_id], { pollMs: 30_000, live: true });
   const [view, setView] = useState<RescueView>('active');
   const [scheduling, setScheduling] = useState<Donation | null>(null);
   const [inspecting, setInspecting] = useState<Donation | null>(null);

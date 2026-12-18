@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
-from typing import Optional
+from typing import Iterable, Optional
 
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
@@ -45,6 +45,7 @@ from ..models.enums import SafetyCheckStage
 from ..models.models import NGO, Donation, DonationRequest, DonationStatusEvent, FoodSafetyCheck, RescueRecord, User
 from ..policy import CO2E_KG_PER_KG_FOOD, DEADLINE_SKEW_SECONDS, to_kg
 from .donations import get_donation
+from .notifications import notify_status_change
 
 logger = logging.getLogger("replate.lifecycle")
 
@@ -75,8 +76,19 @@ def allowed_targets(status: S) -> list[str]:
 # --------------------------------------------------------------------------- primitives
 
 def record_event(
-    db: Session, donation_id: str, from_status: Optional[S], to_status: S, actor: Optional[User], note: str = ""
+    db: Session,
+    donation_id: str,
+    from_status: Optional[S],
+    to_status: S,
+    actor: Optional[User],
+    note: str = "",
+    notify_ngo_ids: Iterable[str] = (),
 ) -> None:
+    """Append the audit event and, in the same transaction, the notifications and
+    outbox rows describing it (see services/notifications.py)."""
+    donation = db.get(Donation, donation_id)
+    if donation is not None:
+        notify_status_change(db, donation, from_status, to_status, actor, note, notify_ngo_ids)
     db.add(
         DonationStatusEvent(
             donation_id=donation_id,
@@ -190,7 +202,7 @@ def claim_donation(db: Session, donation_id: str, user: User, requested_ngo_id: 
     )
     donation.matched_ngo_id = None
     donation.matched_at = None
-    record_event(db, donation.id, current, S.ACCEPTED, user, f"Accepted by {ngo.name}")
+    record_event(db, donation.id, current, S.ACCEPTED, user, f"Accepted by {ngo.name}", notify_ngo_ids=[ngo.id])
     _commit(db, "This donation was just accepted by another NGO.")
     logger.info("Donation %s accepted by %s (user %s)", donation.id, ngo.id, user.id)
     return get_donation(db, donation.id)
@@ -314,11 +326,15 @@ def decline_offer(db: Session, donation_id: str, user: User, reason: str = "") -
     if not is_offered_ngo:
         _assert_donation_owner(user, donation)
     ngo_name = donation.matched_ngo.name if donation.matched_ngo else "the NGO"
+    offered_ngo_id = donation.matched_ngo_id
     compare_and_set_status(db, donation, S.MATCHED, S.AVAILABLE)
     donation.matched_ngo_id = None
     donation.matched_at = None
     note = f"Declined by {ngo_name}" if is_offered_ngo else f"Offer to {ngo_name} withdrawn"
-    record_event(db, donation.id, S.MATCHED, S.AVAILABLE, user, f"{note}: {reason}" if reason else note)
+    record_event(
+        db, donation.id, S.MATCHED, S.AVAILABLE, user, f"{note}: {reason}" if reason else note,
+        notify_ngo_ids=[offered_ngo_id] if offered_ngo_id else [],
+    )
     _commit(db, "Could not decline due to a conflicting update.")
     return get_donation(db, donation.id)
 

@@ -20,7 +20,7 @@ const VIEW_STATUSES: Record<View, RescueStatus[]> = {
 
 export function DonorDashboard() {
   const { user } = useApp();
-  const donations = useResource(() => api.listDonations({ donor_id: user!.id, limit: 500 }), [user?.id], { pollMs: 30_000 });
+  const donations = useResource(() => api.listDonations({ donor_id: user!.id, limit: 500 }), [user?.id], { pollMs: 30_000, live: true });
   const [view, setView] = useState<View>('active');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Donation | undefined>();

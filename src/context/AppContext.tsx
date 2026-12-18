@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ToastMessage, UserRole } from '../types';
 import { auth, getSession, onSessionChange, type AuthUser, type Session } from '../services/api';
 import { navigate } from '../router';
@@ -9,7 +9,7 @@ interface AppContextType {
   role: UserRole | null;
   signOut: (everywhere?: boolean) => Promise<void>;
   toasts: ToastMessage[];
-  addToast: (type: ToastMessage['type'], title: string, message?: string) => void;
+  addToast: (type: ToastMessage['type'], title: string, message?: string, opts?: { href?: string }) => void;
   removeToast: (id: string) => void;
 }
 
@@ -19,12 +19,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [session, setSessionState] = useState<Session | null>(getSession);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
-  const removeToast = useCallback((id: string) => setToasts((prev) => prev.filter((t) => t.id !== id)), []);
+  const toastTimers = useRef(new Map<string, number>());
+  const removeToast = useCallback((id: string) => {
+    window.clearTimeout(toastTimers.current.get(id));
+    toastTimers.current.delete(id);
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
   const addToast = useCallback(
-    (type: ToastMessage['type'], title: string, message = '') => {
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      setToasts((prev) => [...prev.slice(-3), { id, type, title, message }]);
-      window.setTimeout(() => removeToast(id), type === 'error' ? 7000 : 4500);
+    (type: ToastMessage['type'], title: string, message = '', opts: { href?: string } = {}) => {
+      // Identical toasts collapse into one ("×3") instead of stacking up.
+      const key = `${type}|${title}|${message}`;
+      const timeout = type === 'error' ? 7000 : 4500;
+      setToasts((prev) => {
+        const existing = prev.find((t) => `${t.type}|${t.title}|${t.message}` === key);
+        const id = existing?.id ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        window.clearTimeout(toastTimers.current.get(id));
+        toastTimers.current.set(id, window.setTimeout(() => removeToast(id), timeout));
+        if (existing) return prev.map((t) => (t.id === id ? { ...t, count: t.count + 1 } : t));
+        const next = [...prev, { id, type, title, message, count: 1, href: opts.href }];
+        // Keep at most three on screen; the oldest make way.
+        next.slice(0, -3).forEach((t) => {
+          window.clearTimeout(toastTimers.current.get(t.id));
+          toastTimers.current.delete(t.id);
+        });
+        return next.slice(-3);
+      });
     },
     [removeToast]
   );

@@ -20,6 +20,7 @@ import { useApp } from '../context/AppContext';
 import { auth } from '../services/api';
 import type { UserRole } from '../types';
 import { Alert, Button } from './ui';
+import { LiveHint, NotificationBell } from './NotificationBell';
 import { cn } from '../utils';
 
 interface NavItem {
@@ -233,11 +234,13 @@ export function AppShell({ children, onOpenAssistant }: { children: React.ReactN
         </button>
         <div className="lg:hidden">{brand}</div>
         <div className="ml-auto flex items-center gap-2">
+          <LiveHint className="hidden md:flex" />
           {onOpenAssistant && role !== 'donor' && (
             <Button variant="ghost" size="sm" icon={<MessageSquareText className="h-4 w-4" />} onClick={onOpenAssistant}>
               <span className="hidden sm:inline">Assistant</span>
             </Button>
           )}
+          <NotificationBell />
           <UserMenu />
         </div>
       </header>

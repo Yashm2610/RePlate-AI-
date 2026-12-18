@@ -6,7 +6,7 @@ import { formatNumber } from '../utils';
 
 /** Impact counts only completed rescues (RescueRecord rows); nothing here is projected. */
 export function ImpactPage() {
-  const impact = useResource(() => api.impactStats(), [], { pollMs: 120_000 });
+  const impact = useResource(() => api.impactStats(), [], { pollMs: 120_000, live: (e) => e.type === 'donation.changed' && ['delivered', 'expired', 'rejected'].includes(e.status) });
   const s = impact.data;
 
   return (

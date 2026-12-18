@@ -9,10 +9,10 @@ Resume work from **"Next steps"** at the bottom.
 
 | Area | State |
 |---|---|
-| Backend tests | 108 passing (`cd backend && pytest`) |
+| Backend tests | 120 passing (`cd backend && pytest`) |
 | Frontend type check | passing (`npx tsc -b`) |
 | Branch | `feature/production-backend` (not pushed) |
-| Current phase | Phase 5 — notifications & real-time (next) |
+| Current phase | Phase 6 — background jobs (next) |
 
 ---
 
@@ -111,6 +111,39 @@ verified, mobile 390 px layouts; zero console errors. The run found and fixed: a
 `scrollIntoView()`'s Promise (crash on drawer close), double-submit race between lifecycle
 buttons (now disabled while pending; the server's compare-and-set correctly returned 409).
 
+### Phase 5 — notifications, transactional outbox, live updates (2026-12-18)
+- **Outbox:** `outbox_events` (monotonic id, topic, JSON payload) written in the *same transaction*
+  as every lifecycle change (`record_event`) and donation create/edit. A row exists iff the change
+  committed; rejected/raced transactions (409) leave none (tested). Consumers keep their own
+  cursor (dedupe by id); rows are pruned after `OUTBOX_RETENTION_HOURS` (72).
+- **Inbox:** `notifications` table; donor + all active staff of involved NGOs (claiming, offered,
+  or just-withdrawn) are notified, never the actor. `GET /api/notifications`,
+  `POST /api/notifications/{id}/read`, `POST /api/notifications/read-all` (owner-only, 404 otherwise).
+- **WebSocket** `/api/ws`: token sent in the first frame (not the URL → not in access logs),
+  origin checked against `CORS_ORIGINS` (4003), closed with 4001 when the access token expires so
+  the client reconnects with a fresh one; ping/pong, idle timeout. In-process `OutboxDispatcher`
+  (one per API worker, own cursor → correct with several workers) pushes `notification` to the
+  recipient only and `donation.changed` to everyone (donor id stripped). `REALTIME_ENABLED`,
+  `OUTBOX_POLL_SECONDS`. New dependency: `websockets` (uvicorn needs it for WS).
+- **Frontend:** `services/realtime.ts` (backoff + jitter reconnect, follows sign-in/out, reconnects
+  on wake/online); `useResource({ live })` refreshes on matching events, slows polling to a
+  3-minute re-sync while live and re-fetches after a reconnect, otherwise keeps normal polling.
+  Header bell (unread badge, list, mark all read, links to the donation) and a "Live updates on /
+  Refreshing periodically" hint. Toasts: identical ones collapse with a ×N count, max 3 shown,
+  notification toasts link to the donation.
+- Migration `0004` is additive only.
+
+**Verified:** pytest 120 passed (12 new in `test_notifications.py`); `tsc` + `npm run build` OK;
+migration 0001→0004 → 0003 → 0004 on a copy of the dev DB, all rows preserved; headless Chrome on
+a scratch DB: donor page updated without reload ~1.1 s after an NGO accepted via the API, bell went
+to 1 unread, pickup+delivery produced 3 toasts (cap held), inbox listed all three, mark-all-read
+cleared it; zero console errors. The first run (before installing `websockets`) also showed the
+fallback: WS got 404, client backed off silently and pages kept polling.
+
+**Not done / limits:** no email notifications (in-app only; mailer exists for auth mail);
+`/api/ws` is not covered by rate limiting; multi-instance fan-out relies on each instance polling
+the shared DB (fine at this scale; Redis pub/sub is an option in Phase 6).
+
 ---
 
 ## Phased plan for the master brief
@@ -122,8 +155,8 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 | 1 | Backend foundation | ✅ done | — |
 | 2 | Auth completion | ✅ done — refresh tokens + logout (token revocation), email verification, password reset (token table), rate-limit login | Email provider choice (SMTP creds) — dev uses console mailer |
 | 3 | Frontend auth & real data | ✅ done — login/register pages, protected routes, role-based nav, remove hard-coded org names / fake metrics, loading/empty/error states, fix field mismatch & safety default text | — |
-| 4 | Lifecycle v2 | add MATCHED, REJECTED, rename PICKED_UP/DELIVERED (migration maps collected→picked_up, completed→delivered; API aliases kept), NGO reject, delivery confirmation, food-safety records, preparation time | Confirm status renames |
-| 5 | Notifications | `notifications` table + in-app API, idempotent outbox (unique event key), email via provider; WebSocket push with polling fallback | — |
+| 4 | Lifecycle v2 | ✅ done — add MATCHED, REJECTED, rename PICKED_UP/DELIVERED (migration maps collected→picked_up, completed→delivered; API aliases kept), NGO reject, delivery confirmation, food-safety records, preparation time | Confirm status renames |
+| 5 | Notifications | ✅ done (email notifications deferred) — `notifications` table + in-app API, idempotent outbox (unique event key), email via provider; WebSocket push with polling fallback | — |
 | 6 | Background jobs | Redis + Celery worker/beat consuming the outbox: expiry checks, reminders, analytics; core transactions stay synchronous | — |
 | 7 | n8n | signed (HMAC) outbound webhooks from the outbox, retry/dedupe, docker-compose n8n, documented workflow JSON exports | — |
 | 8 | Images | S3-compatible/Cloudinary storage adapter, upload endpoint, type/size validation, cleanup | Provider + credentials |
@@ -157,5 +190,6 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 - Pace: commit each phase, continue phase by phase.
 
 ## Next steps
-1. Phase 4 (lifecycle v2): migration renaming collected→picked_up, completed→delivered with API
-   aliases; add matched/rejected; NGO reject; delivery confirmation; food-safety records.
+1. Phase 6 (background jobs): Redis + Celery worker/beat reading the outbox with their own cursor
+   (scheduled expiry sweep, pickup reminders, optional email notifications); donation
+   transactions stay synchronous and must keep working with Redis down.

@@ -440,3 +440,22 @@ class ImpactStats(BaseModel):
 class ExpirySweepResult(BaseModel):
     expired_count: int
     donation_ids: list[str]
+
+
+class NotificationOut(ORMModel):
+    id: str
+    donation_id: Optional[str] = None
+    kind: str
+    title: str
+    body: str
+    created_at: dt.datetime
+    read_at: Optional[dt.datetime] = None
+
+
+class NotificationList(BaseModel):
+    items: list[NotificationOut]
+    unread_count: int
+
+
+class MarkAllReadResult(BaseModel):
+    updated: int

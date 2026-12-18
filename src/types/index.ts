@@ -195,4 +195,22 @@ export interface ToastMessage {
   type: 'success' | 'error' | 'info';
   title: string;
   message: string;
+  /** How many identical toasts were collapsed into this one. */
+  count: number;
+  /** Optional in-app link (e.g. the donation a notification is about). */
+  href?: string;
 }
+
+export interface AppNotification {
+  id: string;
+  donation_id: string | null;
+  kind: string;
+  title: string;
+  body: string;
+  created_at: string;
+  read_at: string | null;
+}
+
+export type RealtimeEvent =
+  | { type: 'donation.changed'; donation_id: string; status: string; from_status?: string | null; change: string }
+  | { type: 'notification'; notification: AppNotification };

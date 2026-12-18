@@ -22,7 +22,10 @@ function goBack() {
 
 export function DonationDetailPage({ id }: { id: string }) {
   const { user, role } = useApp();
-  const donation = useResource(() => api.getDonation(id), [id], { pollMs: 30_000 });
+  const donation = useResource(() => api.getDonation(id), [id], {
+    pollMs: 30_000,
+    live: (e) => e.type === 'donation.changed' && e.donation_id === id
+  });
   const history = useResource(() => api.getHistory(id), [id, donation.data?.status, donation.data?.updated_at]);
   const isActive = donation.data && ACTIVE_STATUSES.includes(donation.data.status);
   const analysis = useResource(() => api.getAnalysis(id), [id]);

@@ -20,6 +20,11 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/token", auto_error=Fals
 
 
 def get_current_user(token: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
+    return user_from_access_token(db, token)
+
+
+def user_from_access_token(db: Session, token: str | None) -> User:
+    """Validate an access token and return its active user (also used by the WebSocket)."""
     if not token:
         raise UnauthorizedError("Authentication required.", code="not_authenticated")
     try:

@@ -14,9 +14,9 @@ import { ACTIVE_STATUSES, formatNumber, STATUS_META } from '../utils';
 
 export function AdminOverviewPage() {
   const { addToast } = useApp();
-  const stats = useResource(() => api.dashboardStats(), [], { pollMs: 60_000 });
+  const stats = useResource(() => api.dashboardStats(), [], { pollMs: 60_000, live: true });
   const ngos = useResource(() => api.listNgos(), []);
-  const urgent = useResource(() => api.listDonations({ status: 'available', urgency: 'critical', limit: 10 }), [], { pollMs: 30_000 });
+  const urgent = useResource(() => api.listDonations({ status: 'available', urgency: 'critical', limit: 10 }), [], { pollMs: 30_000, live: true });
   const [sweeping, setSweeping] = useState(false);
 
   const pendingNgos = (ngos.data ?? []).filter((n) => n.verification_status === 'pending');
@@ -120,7 +120,7 @@ export function AdminDonationsPage() {
   const [category, setCategory] = useState('all');
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
-  const donations = useResource(() => api.listDonations({ status, category, search: query, limit: 500 }), [status, category, query], { pollMs: 30_000 });
+  const donations = useResource(() => api.listDonations({ status, category, search: query, limit: 500 }), [status, category, query], { pollMs: 30_000, live: true });
   const actions = useDonationActions((updated, id) => donations.setData((list) => list?.map((d) => (d.id === id && updated ? updated : d))));
 
   return (

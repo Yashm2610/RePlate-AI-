@@ -68,6 +68,9 @@ class Settings:
     mail_backend: str = "console"  # console | file | smtp | memory (tests)
     mail_from: str = "RePlate AI <no-reply@replate.local>"
     mail_file_dir: str = ""
+    realtime_enabled: bool = True
+    outbox_poll_seconds: float = 1.0
+    outbox_retention_hours: int = 72
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_username: str = ""
@@ -126,6 +129,9 @@ def load_settings() -> Settings:
         frontend_url=os.getenv("FRONTEND_URL", "http://localhost:5173").strip().rstrip("/"),
         mail_backend=os.getenv("MAIL_BACKEND", "console").strip().lower(),
         mail_from=os.getenv("MAIL_FROM", "RePlate AI <no-reply@replate.local>").strip(),
+        realtime_enabled=_bool("REALTIME_ENABLED", True),
+        outbox_poll_seconds=float(os.getenv("OUTBOX_POLL_SECONDS", "1.0")),
+        outbox_retention_hours=_int("OUTBOX_RETENTION_HOURS", 72),
         mail_file_dir=os.getenv("MAIL_FILE_DIR", str(BACKEND_DIR / "outbox_mail")).strip(),
         smtp_host=os.getenv("SMTP_HOST", "").strip(),
         smtp_port=_int("SMTP_PORT", 587),

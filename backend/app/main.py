@@ -46,7 +46,21 @@ async def lifespan(_: FastAPI):
         from seed import seed_database
 
         seed_database()
+
+    dispatcher_task = None
+    if settings.realtime_enabled:
+        import asyncio
+
+        from app.realtime import OutboxDispatcher, hub
+
+        dispatcher_task = asyncio.create_task(OutboxDispatcher(hub).run(), name="outbox-dispatcher")
     yield
+    if dispatcher_task is not None:
+        dispatcher_task.cancel()
+        try:
+            await dispatcher_task
+        except BaseException:
+            pass
 
 
 API_DESCRIPTION = """
@@ -64,8 +78,11 @@ anything that changes data requires a token and the right role:
 
 **Errors** always look like `{"detail": "...", "code": "..."}`.
 
-**Lifecycle**: `available → accepted → pickup_scheduled → collected → completed`,
-with `cancelled` (donor/admin) and `expired` (automatic, once the pickup deadline passes).
+**Lifecycle**: `available (→ matched) → accepted → pickup_scheduled → picked_up → delivered`,
+with `rejected` (failed pickup inspection), `cancelled` (donor/admin) and `expired` (automatic).
+
+**Real-time**: connect to the `/api/ws` WebSocket and send `{\"type\": \"auth\", \"token\": ...}`;
+the in-app inbox is at `/api/notifications`.
 
 All timestamps are ISO-8601 in UTC (`Z` suffix).
 """

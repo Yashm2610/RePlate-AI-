@@ -19,6 +19,7 @@ import uuid
 from typing import Iterable, Optional
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     Enum as SAEnum,
@@ -345,3 +346,36 @@ class FoodSafetyCheck(Base):
     created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False)
 
     donation: Mapped[Donation] = relationship(back_populates="safety_checks")
+
+
+class Notification(Base):
+    """An in-app message for one user, written in the same transaction as the
+    change it describes (so it can never be lost or sent for a rolled-back change)."""
+
+    __tablename__ = "notifications"
+    __table_args__ = (Index("ix_notifications_user_unread", "user_id", "read_at"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("NTF"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    donation_id: Mapped[Optional[str]] = mapped_column(ForeignKey("donations.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    body: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False, index=True)
+    read_at: Mapped[Optional[dt.datetime]] = mapped_column(UTCDateTime())
+
+
+class OutboxEvent(Base):
+    """Transactional outbox: events committed atomically with the business change.
+
+    Consumers (the WebSocket dispatcher now; Celery/n8n later) read rows in id
+    order and keep their own cursor, so a consumer being down never blocks or
+    loses a donation transaction.
+    """
+
+    __tablename__ = "outbox_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    topic: Mapped[str] = mapped_column(String(64), nullable=False)
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False, index=True)

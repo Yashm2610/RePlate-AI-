@@ -2,6 +2,7 @@ import type {
   DashboardStats,
   Donation,
   DonationInput,
+  AppNotification,
   FoodSafetyCheck,
   ImpactStats,
   NGO,
@@ -181,7 +182,7 @@ async function refreshSession(): Promise<Session | null> {
   return refreshInFlight;
 }
 
-async function validAccessToken(): Promise<string | null> {
+export async function validAccessToken(): Promise<string | null> {
   if (!currentSession) return null;
   if (currentSession.accessExpiresAt - Date.now() > REFRESH_MARGIN_MS) return currentSession.accessToken;
   return (await refreshSession())?.accessToken ?? null;
@@ -296,8 +297,19 @@ export interface DonationFilters {
   limit?: number;
 }
 
+/** WebSocket endpoint derived from the API base (http→ws, https→wss). */
+export const REALTIME_URL = `${API_BASE_URL.replace(/^http/, 'ws')}/ws`;
+
 export const api = {
   baseUrl: API_BASE_URL,
+
+  listNotifications: (unreadOnly = false) =>
+    request<{ items: AppNotification[]; unread_count: number }>(`/notifications${qs({ unread_only: unreadOnly ? 'true' : undefined, limit: 30 })}`),
+  markNotificationRead: (id: string) =>
+    request<AppNotification>(`/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' }, 'Could not update notification'),
+  markAllNotificationsRead: () =>
+    request<{ updated: number }>('/notifications/read-all', { method: 'POST' }, 'Could not update notifications'),
+
 
   health: () => request<{ status: string; database: string }>('/health'),
 
