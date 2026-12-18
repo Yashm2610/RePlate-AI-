@@ -4,8 +4,8 @@ import { cn, formatDateTime, formatRelative, STATUS_META, WORKFLOW } from '../ut
 
 const STEP_ICON: Partial<Record<RescueStatus, typeof Circle>> = {
   pickup_scheduled: Clock,
-  collected: Truck,
-  completed: PackageCheck,
+  picked_up: Truck,
+  delivered: PackageCheck,
 };
 
 function duration(fromIso: string, toIso: string): string {
@@ -26,13 +26,13 @@ export function DeliveryTimeline({ donation, events }: { donation: Donation; eve
   for (const e of events) reached.set(e.to_status, e);
   const createdAt = reached.get('available')?.created_at ?? donation.created_at;
 
-  const terminal = donation.status === 'cancelled' || donation.status === 'expired' ? reached.get(donation.status) : undefined;
+  const terminal = ['cancelled', 'expired', 'rejected'].includes(donation.status) ? reached.get(donation.status) : undefined;
   const currentIdx = WORKFLOW.indexOf(donation.status);
   const lastReachedIdx = Math.max(0, ...WORKFLOW.map((s, i) => (reached.has(s) || i <= currentIdx ? i : 0)));
-  const delivered = reached.get('completed');
+  const delivered = reached.get('delivered');
 
   const plannedFor = (step: RescueStatus): string | null => {
-    if (step === 'collected') return donation.claimed_by_ngo?.pickupTime ?? null;
+    if (step === 'picked_up') return donation.claimed_by_ngo?.pickupTime ?? null;
     return null;
   };
 
@@ -79,8 +79,8 @@ export function DeliveryTimeline({ donation, events }: { donation: Donation; eve
                   <p className="text-xs text-warm-500">Time not recorded</p>
                 ) : planned ? (
                   <p className="text-xs text-warm-700">Planned for <time dateTime={planned}>{formatDateTime(planned)}</time></p>
-                ) : step === 'collected' && !stopped ? (
-                  <p className="text-xs text-warm-600">Must be collected before <time dateTime={donation.pickup_deadline}>{formatDateTime(donation.pickup_deadline)}</time></p>
+                ) : step === 'picked_up' && !stopped ? (
+                  <p className="text-xs text-warm-600">Must be picked up before <time dateTime={donation.pickup_deadline}>{formatDateTime(donation.pickup_deadline)}</time></p>
                 ) : (
                   <p className="text-xs text-warm-500">{stopped ? 'Not reached' : 'Pending'}</p>
                 )}

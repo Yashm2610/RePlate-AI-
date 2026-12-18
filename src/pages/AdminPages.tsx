@@ -8,7 +8,7 @@ import { FOOD_CATEGORIES, type NGO, type RescueStatus, type VerificationStatus }
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, PageHeader, SkeletonRows, Stat, Tabs } from '../components/ui';
 import { DeadlineText, StatusBadge, UrgencyBadge } from '../components/donation';
 import { Link, navigate } from '../router';
-import { formatNumber, STATUS_META } from '../utils';
+import { ACTIVE_STATUSES, formatNumber, STATUS_META } from '../utils';
 
 // ----------------------------------------------------------------------------- Overview
 
@@ -186,7 +186,7 @@ export function AdminDonationsPage() {
                   <td className="px-4 py-3 text-xs"><DeadlineText donation={d} /></td>
                   <td className="px-4 py-3 text-xs">{d.claimed_by_ngo?.name ?? <span className="text-warm-600">–</span>}</td>
                   <td className="px-4 py-3 text-right">
-                    {['available', 'accepted', 'pickup_scheduled'].includes(d.status) && (
+                    {ACTIVE_STATUSES.includes(d.status) && (
                       <Button size="sm" variant="ghost" className="text-red-700 hover:bg-red-50" loading={actions.isPending('cancel', d.id)} onClick={() => {
                         if (window.confirm(`Cancel "${d.food_name}"? The donor and any claiming NGO should be informed.`)) actions.cancel(d);
                       }}>

@@ -4,7 +4,7 @@ import { Clock, MapPin, Package, Thermometer, Users } from 'lucide-react';
 import type { Donation, RescueStatus, UrgencyLevel } from '../types';
 import { Badge } from './ui';
 import { Link } from '../router';
-import { cn, formatNumber, formatTimeLeft, STATUS_META, TEMPERATURE_LABEL, URGENCY_META, WORKFLOW } from '../utils';
+import { ACTIVE_STATUSES, cn, formatNumber, formatTimeLeft, STATUS_META, TEMPERATURE_LABEL, URGENCY_META, WORKFLOW } from '../utils';
 
 export function StatusBadge({ status }: { status: RescueStatus }) {
   const meta = STATUS_META[status];
@@ -17,7 +17,7 @@ export function UrgencyBadge({ urgency }: { urgency: UrgencyLevel }) {
 }
 
 export function DeadlineText({ donation, className }: { donation: Donation; className?: string }) {
-  const active = ['available', 'accepted', 'pickup_scheduled'].includes(donation.status);
+  const active = ACTIVE_STATUSES.includes(donation.status);
   const t = formatTimeLeft(donation.pickup_deadline);
   return (
     <span className={cn('inline-flex items-center gap-1.5', active && (t.isPast || t.minutes < 120) && 'font-semibold text-red-700', className)}>
@@ -29,7 +29,7 @@ export function DeadlineText({ donation, className }: { donation: Donation; clas
 
 /** Compact, keyboard-accessible donation summary. Actions are passed in by each role's page. */
 export function DonationCard({ donation, actions, showDonor = true }: { donation: Donation; actions?: React.ReactNode; showDonor?: boolean }) {
-  const isActive = donation.status === 'available';
+  const isActive = donation.status === 'available' || donation.status === 'matched';
   return (
     <motion.article
       layout="position"
@@ -90,14 +90,14 @@ export function DonationCard({ donation, actions, showDonor = true }: { donation
 
 /** Horizontal progress through the rescue workflow; terminal states are shown explicitly. */
 export function WorkflowProgress({ status }: { status: RescueStatus }) {
-  if (status === 'cancelled' || status === 'expired') {
+  if (status === 'cancelled' || status === 'expired' || status === 'rejected') {
     return (
-      <div className={cn('rounded-lg px-4 py-3 text-sm font-medium', status === 'expired' ? 'bg-red-50 text-red-800' : 'bg-warm-100 text-warm-800')}>
+      <div className={cn('rounded-lg px-4 py-3 text-sm font-medium', status !== 'cancelled' ? 'bg-red-50 text-red-800' : 'bg-warm-100 text-warm-800')}>
         {STATUS_META[status].label}: {STATUS_META[status].description}.
       </div>
     );
   }
-  const current = WORKFLOW.indexOf(status);
+  const current = WORKFLOW.indexOf(status === 'matched' ? 'available' : status);
   return (
     <ol className="grid grid-cols-5 gap-1.5" aria-label="Rescue progress">
       {WORKFLOW.map((step, i) => {

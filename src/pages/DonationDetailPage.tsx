@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowLeft, CalendarClock, CheckCircle2, MapPin, PackageCheck, Pencil, Phone, ShieldAlert, Thermometer, Truck, XCircle } from 'lucide-react';
+import { ArrowLeft, CalendarClock, CheckCircle2, MapPin, PackageCheck, Pencil, Phone, Send, ShieldAlert, Thermometer, Truck, Undo2, XCircle } from 'lucide-react';
 import { api } from '../services/api';
 import { useApp } from '../context/AppContext';
 import { useResource } from '../hooks/useResource';
@@ -12,7 +12,8 @@ import { SchedulePickupModal } from '../components/SchedulePickupModal';
 import { DeliveryTimeline } from '../components/DeliveryTimeline';
 import { NextStepGuide, nextStep } from '../components/NextStepGuide';
 import { DonationFormModal } from '../components/DonationFormModal';
-import { cn, formatDateTime, formatNumber, formatRelative, TEMPERATURE_LABEL } from '../utils';
+import { ACTIVE_STATUSES, cn, formatDateTime, formatNumber, formatRelative, TEMPERATURE_LABEL } from '../utils';
+import { DeliveryConfirmModal, PickupInspectionModal } from '../components/RescueModals';
 
 function goBack() {
   if (window.history.length > 1) window.history.back();
@@ -23,12 +24,16 @@ export function DonationDetailPage({ id }: { id: string }) {
   const { user, role } = useApp();
   const donation = useResource(() => api.getDonation(id), [id], { pollMs: 30_000 });
   const history = useResource(() => api.getHistory(id), [id, donation.data?.status, donation.data?.updated_at]);
-  const isActive = donation.data && ['available', 'accepted', 'pickup_scheduled'].includes(donation.data.status);
+  const isActive = donation.data && ACTIVE_STATUSES.includes(donation.data.status);
   const analysis = useResource(() => api.getAnalysis(id), [id]);
-  const showMatches = role !== 'donor' && donation.data?.status === 'available';
+  const showMatches = donation.data?.status === 'available' && (role !== 'donor' || donation.data.donor_id === user?.id);
+  const inspected = donation.data && ['picked_up', 'delivered', 'rejected'].includes(donation.data.status);
+  const checks = useResource(() => (inspected ? api.getSafetyChecks(id) : Promise.resolve([])), [id, inspected]);
   const matches = useResource(() => (showMatches ? api.getMatches(id) : Promise.resolve([])), [id, showMatches]);
 
   const [scheduling, setScheduling] = useState(false);
+  const [inspecting, setInspecting] = useState(false);
+  const [delivering, setDelivering] = useState(false);
   const [editing, setEditing] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const actions = useDonationActions((updated) => updated && donation.setData(() => updated));
@@ -39,25 +44,34 @@ export function DonationDetailPage({ id }: { id: string }) {
 
   const isOwner = role === 'donor' && d.donor_id === user?.id;
   const isClaimer = role === 'ngo' && d.claimed_by_ngo?.id === user?.ngo_id;
-  const canCancel = (isOwner || role === 'admin') && ['available', 'accepted', 'pickup_scheduled'].includes(d.status);
+  const canCancel = (isOwner || role === 'admin') && ACTIVE_STATUSES.includes(d.status);
+  const offeredToMe = role === 'ngo' && d.status === 'matched' && d.matched_ngo?.id === user?.ngo_id;
+  const canOffer = (isOwner || role === 'admin') && d.status === 'available';
+  const busy = Boolean(actions.pending);
 
   const primaryActions = (
     <div className="flex flex-wrap gap-2">
-      {role === 'ngo' && d.status === 'available' && (
-        <Button icon={<PackageCheck className="h-4 w-4" />} loading={actions.isPending('accept', d.id)} disabled={Boolean(actions.pending)} onClick={() => actions.accept(d)}>Accept donation</Button>
+      {role === 'ngo' && (d.status === 'available' || offeredToMe) && (
+        <Button icon={<PackageCheck className="h-4 w-4" />} loading={actions.isPending('accept', d.id)} disabled={busy} onClick={() => actions.accept(d)}>Accept donation</Button>
+      )}
+      {offeredToMe && (
+        <Button variant="secondary" icon={<XCircle className="h-4 w-4" />} loading={actions.isPending('decline', d.id)} disabled={busy} onClick={() => actions.decline(d)}>Decline offer</Button>
+      )}
+      {(isOwner || role === 'admin') && d.status === 'matched' && (
+        <Button variant="secondary" icon={<Undo2 className="h-4 w-4" />} loading={actions.isPending('decline', d.id)} disabled={busy} onClick={() => actions.decline(d)}>Withdraw offer</Button>
       )}
       {(isClaimer || role === 'admin') && (d.status === 'accepted' || d.status === 'pickup_scheduled') && (
         <>
           <Button variant={d.status === 'accepted' ? 'primary' : 'secondary'} icon={<CalendarClock className="h-4 w-4" />} disabled={Boolean(actions.pending)} onClick={() => setScheduling(true)}>
             {d.status === 'accepted' ? 'Schedule pickup' : 'Reschedule'}
           </Button>
-          <Button variant={d.status === 'pickup_scheduled' ? 'primary' : 'secondary'} icon={<Truck className="h-4 w-4" />} loading={actions.isPending('collected', d.id)} disabled={Boolean(actions.pending)} onClick={() => actions.markCollected(d)}>
-            Mark collected
+          <Button variant={d.status === 'pickup_scheduled' ? 'primary' : 'secondary'} icon={<Truck className="h-4 w-4" />} disabled={busy} onClick={() => setInspecting(true)}>
+            Record pickup
           </Button>
         </>
       )}
-      {(isClaimer || role === 'admin') && d.status === 'collected' && (
-        <Button icon={<CheckCircle2 className="h-4 w-4" />} loading={actions.isPending('completed', d.id)} disabled={Boolean(actions.pending)} onClick={() => actions.markCompleted(d)}>Confirm delivered</Button>
+      {(isClaimer || role === 'admin') && d.status === 'picked_up' && (
+        <Button icon={<CheckCircle2 className="h-4 w-4" />} disabled={busy} onClick={() => setDelivering(true)}>Confirm delivery</Button>
       )}
       {isOwner && d.status === 'available' && (
         <Button variant="secondary" icon={<Pencil className="h-4 w-4" />} onClick={() => setEditing(true)}>Edit</Button>
@@ -89,7 +103,7 @@ export function DonationDetailPage({ id }: { id: string }) {
 
       <Card className="mb-6 p-5">
         <WorkflowProgress status={d.status} />
-        {role && <NextStepGuide guide={nextStep(d, role, isOwner, isClaimer)} />}
+        {role && <NextStepGuide guide={nextStep(d, role, isOwner, isClaimer, user?.ngo_id)} />}
       </Card>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -114,6 +128,13 @@ export function DonationDetailPage({ id }: { id: string }) {
                 <dt className="text-warm-700">Estimated meals</dt>
                 <dd className="mt-0.5 font-medium">≈ {formatNumber(d.estimated_meals)} <span className="font-normal text-warm-700">(rule-of-thumb estimate)</span></dd>
               </div>
+              {d.status === 'matched' && d.matched_ngo && (
+                <div className="sm:col-span-2 rounded-lg bg-forest-50 p-4">
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-forest-700">Offered to</dt>
+                  <dd className="mt-1 font-semibold">{d.matched_ngo.name}</dd>
+                  {d.matched_ngo.matched_at && <dd className="mt-0.5 text-warm-800">Offered {formatRelative(d.matched_ngo.matched_at)}. Only this NGO can accept until it answers or the offer is withdrawn.</dd>}
+                </div>
+              )}
               {d.claimed_by_ngo && (
                 <div className="sm:col-span-2 rounded-lg bg-forest-50 p-4">
                   <dt className="text-xs font-semibold uppercase tracking-wide text-forest-700">Collecting NGO</dt>
@@ -137,7 +158,12 @@ export function DonationDetailPage({ id }: { id: string }) {
 
           {showMatches && (
             <Card as="section">
-              <CardHeader title="NGO matches" description="Ranked by distance, accepted categories, remaining capacity today and fleet fit." />
+              <CardHeader
+                title="NGO matches"
+                description={canOffer
+                  ? 'Ranked by distance, accepted categories, capacity left today and fleet fit. Offer it to one NGO to ask them first, or leave it open for any NGO to accept.'
+                  : 'Ranked by distance, accepted categories, remaining capacity today and fleet fit.'}
+              />
               {matches.loading && !matches.data ? (
                 <div className="p-5"><Spinner label="Ranking NGOs" /></div>
               ) : matches.error ? (
@@ -156,7 +182,14 @@ export function DonationDetailPage({ id }: { id: string }) {
                             {m.eta_minutes !== null && ` · ETA ~${m.eta_minutes} min`} · {formatNumber(m.remaining_capacity_meals)} meals capacity left today
                           </p>
                         </div>
-                        <span className="flex-none font-display text-lg font-bold tabular-nums" aria-label={`Match score ${m.match_score} of 100`}>{m.match_score}</span>
+                        <div className="flex flex-none items-center gap-3">
+                          <span className="font-display text-lg font-bold tabular-nums" aria-label={`Match score ${m.match_score} of 100`}>{m.match_score}</span>
+                          {canOffer && m.eligible && (
+                            <Button size="sm" variant="secondary" icon={<Send className="h-3.5 w-3.5" />} loading={actions.isPending('offer', d.id)} disabled={busy} onClick={() => actions.offer(d, m.ngo_id, m.ngo_name)}>
+                              Offer
+                            </Button>
+                          )}
+                        </div>
                       </div>
                       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-warm-100" aria-hidden>
                         <motion.div className="h-full rounded-full bg-forest-600" initial={{ width: 0 }} animate={{ width: `${m.match_score}%` }} transition={{ duration: 0.5 }} />
@@ -172,6 +205,25 @@ export function DonationDetailPage({ id }: { id: string }) {
         </div>
 
         <div className="space-y-6">
+          {inspected && (checks.data ?? []).length > 0 && (
+            <Card as="section">
+              <CardHeader title="Inspection record" description="What the collecting NGO checked and decided." />
+              <ul className="divide-y divide-warm-100">
+                {checks.data!.map((c) => (
+                  <li key={c.id} className="space-y-1 p-5 text-sm">
+                    <p className={cn('flex items-center gap-1.5 font-semibold', c.passed ? 'text-forest-800' : 'text-red-800')}>
+                      {c.passed ? <CheckCircle2 className="h-4 w-4" aria-hidden /> : <XCircle className="h-4 w-4" aria-hidden />}
+                      {c.stage === 'pickup' ? 'Pickup' : 'Delivery'} check {c.passed ? 'passed' : 'failed'}
+                    </p>
+                    <p className="text-warm-800">Packaging {c.packaging_intact ? 'intact' : 'damaged'} · Look and smell {c.appearance_ok ? 'as expected' : 'not right'}{c.temperature_c !== null && ` · ${formatNumber(c.temperature_c, 1)} °C`}</p>
+                    {c.notes && <p className="text-warm-800">“{c.notes}”</p>}
+                    <p className="text-xs text-warm-600"><time dateTime={c.created_at}>{formatDateTime(c.created_at)}</time></p>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
           <Card as="section">
             <CardHeader title="Food-safety checklist" description="Rule-based guidance. It does not verify that food is safe." />
             <div className="space-y-4 p-5 text-sm">
@@ -220,6 +272,22 @@ export function DonationDetailPage({ id }: { id: string }) {
         </div>
       </div>
 
+      <PickupInspectionModal
+        donation={inspecting ? d : null}
+        busy={actions.isPending('pickup', d.id)}
+        onClose={() => setInspecting(false)}
+        onSubmit={async (inspection) => {
+          if (await actions.recordPickup(d, inspection)) setInspecting(false);
+        }}
+      />
+      <DeliveryConfirmModal
+        donation={delivering ? d : null}
+        busy={actions.isPending('deliver', d.id)}
+        onClose={() => setDelivering(false)}
+        onSubmit={async (people, notes) => {
+          if (await actions.confirmDelivery(d, people, notes)) setDelivering(false);
+        }}
+      />
       {scheduling && (
         <SchedulePickupModal
           donation={d}

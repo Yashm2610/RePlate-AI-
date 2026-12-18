@@ -37,17 +37,37 @@ class UrgencyLevel(str, Enum):
 
 class DonationStatus(str, Enum):
     AVAILABLE = "available"
+    MATCHED = "matched"  # offered to one specific NGO, awaiting its answer
     ACCEPTED = "accepted"
     PICKUP_SCHEDULED = "pickup_scheduled"
-    COLLECTED = "collected"
-    COMPLETED = "completed"
+    PICKED_UP = "picked_up"  # formerly "collected"
+    DELIVERED = "delivered"  # formerly "completed"
+    REJECTED = "rejected"  # NGO refused the food at pickup inspection
     CANCELLED = "cancelled"
     EXPIRED = "expired"
 
+    @classmethod
+    def _missing_(cls, value):
+        # API aliases for the pre-v2 names, accepted on input everywhere.
+        if isinstance(value, str):
+            return {"collected": cls.PICKED_UP, "completed": cls.DELIVERED}.get(value.strip().lower())
+        return None
 
-ACTIVE_STATUSES = frozenset({DonationStatus.AVAILABLE, DonationStatus.ACCEPTED, DonationStatus.PICKUP_SCHEDULED})
+
+LEGACY_STATUS_ALIASES = {"collected": "picked_up", "completed": "delivered"}
+OPEN_STATUSES = frozenset({DonationStatus.AVAILABLE, DonationStatus.MATCHED})
+ACTIVE_STATUSES = frozenset(
+    {DonationStatus.AVAILABLE, DonationStatus.MATCHED, DonationStatus.ACCEPTED, DonationStatus.PICKUP_SCHEDULED}
+)
 CLAIMED_STATUSES = frozenset({DonationStatus.ACCEPTED, DonationStatus.PICKUP_SCHEDULED})
-TERMINAL_STATUSES = frozenset({DonationStatus.COMPLETED, DonationStatus.CANCELLED, DonationStatus.EXPIRED})
+TERMINAL_STATUSES = frozenset(
+    {DonationStatus.DELIVERED, DonationStatus.REJECTED, DonationStatus.CANCELLED, DonationStatus.EXPIRED}
+)
+
+
+class SafetyCheckStage(str, Enum):
+    PICKUP = "pickup"
+    DELIVERY = "delivery"
 
 
 class NGOAvailability(str, Enum):

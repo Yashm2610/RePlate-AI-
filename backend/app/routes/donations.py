@@ -12,6 +12,11 @@ from ..models.enums import DonationStatus, FoodCategory, UrgencyLevel, UserRole
 from ..models.models import User
 from ..schemas.schemas import (
     AcceptDonationRequest,
+    DeclineRequest,
+    DeliveryConfirmRequest,
+    FoodSafetyCheckOut,
+    OfferRequest,
+    PickupInspectionRequest,
     DonationCreate,
     DonationOut,
     DonationUpdate,
@@ -155,14 +160,56 @@ def schedule_pickup(donation_id: str, req: SchedulePickupRequest, db: Session = 
 @router.put("/{donation_id}/status", response_model=DonationOut, include_in_schema=False)
 def update_pickup_status(donation_id: str, req: UpdateStatusRequest, db: Session = Depends(get_db),
                          user: User = Depends(get_current_user)):
-    """Allowed transitions: available → accepted | cancelled; accepted → pickup_scheduled | collected | cancelled;
-    pickup_scheduled → collected | cancelled; collected → completed. Re-sending the current status is a no-op."""
+    """Simple transitions: accepted → pickup_scheduled | picked_up | cancelled; pickup_scheduled → picked_up | cancelled;
+    picked_up → delivered. Old names `collected`/`completed` are accepted as aliases. Prefer `/pickup` (records the
+    food-safety inspection) and `/deliver`. Re-sending the current status is a no-op."""
     donation = lifecycle.transition(db, donation_id, user, req.status, req.note)
     return donation_service.serialize_donation(donation)
 
 
-@router.post("/{donation_id}/complete", response_model=DonationOut, summary="Mark a collected rescue as completed",
+@router.post("/{donation_id}/offer", response_model=DonationOut, summary="Offer an available donation to one NGO",
+             responses=AUTH_ERRORS)
+def offer_donation(donation_id: str, req: OfferRequest, db: Session = Depends(get_db),
+                   user: User = Depends(get_current_user)):
+    """Donor/admin. Status becomes `matched`; only that NGO can accept until it declines or the offer is withdrawn."""
+    return donation_service.serialize_donation(lifecycle.offer_to_ngo(db, donation_id, user, req.ngo_id))
+
+
+@router.post("/{donation_id}/decline", response_model=DonationOut, summary="Decline or withdraw an offer",
+             responses=AUTH_ERRORS)
+def decline_offer(donation_id: str, req: Optional[DeclineRequest] = None, db: Session = Depends(get_db),
+                  user: User = Depends(get_current_user)):
+    """The offered NGO declines, or the donor/admin withdraws. Status returns to `available`."""
+    donation = lifecycle.decline_offer(db, donation_id, user, req.reason if req else "")
+    return donation_service.serialize_donation(donation)
+
+
+@router.post("/{donation_id}/pickup", response_model=DonationOut, summary="Record pickup with a food-safety inspection",
+             responses=AUTH_ERRORS)
+def record_pickup(donation_id: str, req: PickupInspectionRequest, db: Session = Depends(get_db),
+                  user: User = Depends(get_current_user)):
+    """Collecting NGO only. A passed inspection moves the donation to `picked_up`; a failed one to `rejected`."""
+    donation = lifecycle.record_pickup(db, donation_id, user, **req.model_dump())
+    return donation_service.serialize_donation(donation)
+
+
+@router.post("/{donation_id}/deliver", response_model=DonationOut, summary="Confirm delivery to recipients",
+             responses=AUTH_ERRORS)
+def confirm_delivery(donation_id: str, req: Optional[DeliveryConfirmRequest] = None, db: Session = Depends(get_db),
+                     user: User = Depends(get_current_user)):
+    req = req or DeliveryConfirmRequest()
+    donation = lifecycle.confirm_delivery(db, donation_id, user, recipients_served=req.recipients_served, notes=req.notes)
+    return donation_service.serialize_donation(donation)
+
+
+@router.get("/{donation_id}/safety-checks", response_model=list[FoodSafetyCheckOut],
+            summary="Food-safety inspections recorded for a donation", responses=AUTH_ERRORS)
+def safety_checks(donation_id: str, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+    return donation_service.get_donation(db, donation_id).safety_checks
+
+
+@router.post("/{donation_id}/complete", response_model=DonationOut, summary="Confirm delivery (alias of /deliver without details)",
              responses=AUTH_ERRORS)
 def complete_rescue(donation_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    donation = lifecycle.transition(db, donation_id, user, DonationStatus.COMPLETED)
+    donation = lifecycle.transition(db, donation_id, user, DonationStatus.DELIVERED)
     return donation_service.serialize_donation(donation)

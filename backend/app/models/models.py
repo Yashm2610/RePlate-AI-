@@ -35,6 +35,7 @@ from ..database import Base, UTCDateTime, utcnow
 from .enums import (
     DonationStatus,
     FoodCategory,
+    SafetyCheckStage,
     NGOAvailability,
     TemperatureRequirement,
     UrgencyLevel,
@@ -242,8 +243,15 @@ class Donation(TimestampMixin, Base):
     urgency: Mapped[UrgencyLevel] = mapped_column(enum_column(UrgencyLevel, "urgency_level"), nullable=False)
     estimated_meals: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     image_url: Mapped[Optional[str]] = mapped_column(String(1024))
+    # Set while status == matched: the one NGO this donation is offered to.
+    matched_ngo_id: Mapped[Optional[str]] = mapped_column(ForeignKey("ngos.id", ondelete="SET NULL"), index=True)
+    matched_at: Mapped[Optional[dt.datetime]] = mapped_column(UTCDateTime())
 
     donor: Mapped[User] = relationship(back_populates="donations")
+    matched_ngo: Mapped[Optional["NGO"]] = relationship(foreign_keys=[matched_ngo_id])
+    safety_checks: Mapped[list["FoodSafetyCheck"]] = relationship(
+        back_populates="donation", cascade="all, delete-orphan", order_by="FoodSafetyCheck.id"
+    )
     claim: Mapped[Optional["DonationRequest"]] = relationship(
         back_populates="donation", uselist=False, cascade="all, delete-orphan"
     )
@@ -291,6 +299,8 @@ class RescueRecord(Base):
     meals_rescued: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     carbon_saved_kg: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     completed_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False, index=True)
+    # Reported by the NGO when confirming delivery; never estimated.
+    recipients_served: Mapped[Optional[int]] = mapped_column(Integer)
 
     donation: Mapped[Donation] = relationship(back_populates="rescue_record")
     ngo: Mapped[NGO] = relationship(back_populates="rescue_records")
@@ -312,3 +322,26 @@ class DonationStatusEvent(Base):
     created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False)
 
     donation: Mapped[Donation] = relationship(back_populates="events")
+
+
+class FoodSafetyCheck(Base):
+    """A human inspection recorded at pickup or delivery. The platform never
+    decides food is safe on its own; these rows record what a person checked."""
+
+    __tablename__ = "food_safety_checks"
+    __table_args__ = (
+        CheckConstraint("temperature_c IS NULL OR (temperature_c >= -40 AND temperature_c <= 100)", name="temperature_range"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    donation_id: Mapped[str] = mapped_column(ForeignKey("donations.id", ondelete="CASCADE"), nullable=False, index=True)
+    stage: Mapped[SafetyCheckStage] = mapped_column(enum_column(SafetyCheckStage, "safety_check_stage"), nullable=False)
+    checked_by_user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    temperature_c: Mapped[Optional[float]] = mapped_column(Float)
+    packaging_intact: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    appearance_ok: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    passed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    notes: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False)
+
+    donation: Mapped[Donation] = relationship(back_populates="safety_checks")

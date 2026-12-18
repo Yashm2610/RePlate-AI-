@@ -32,7 +32,7 @@ function LiveNumbers() {
   ];
   return (
     <div className="mt-12 border-t border-warm-200 pt-6">
-      <p className="text-xs font-semibold uppercase tracking-wide text-warm-700">Live from this deployment · completed rescues only</p>
+      <p className="text-xs font-semibold uppercase tracking-wide text-warm-700">Live from this deployment · delivered rescues only</p>
       <dl className="mt-3 grid grid-cols-3 gap-4">
         {items.map((item) => (
           <div key={item.label}>

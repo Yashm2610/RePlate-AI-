@@ -22,10 +22,12 @@ export type UrgencyLevel = 'low' | 'medium' | 'high' | 'critical';
 
 export type RescueStatus =
   | 'available'
+  | 'matched'
   | 'accepted'
   | 'pickup_scheduled'
-  | 'collected'
-  | 'completed'
+  | 'picked_up'
+  | 'delivered'
+  | 'rejected'
   | 'cancelled'
   | 'expired';
 
@@ -75,6 +77,7 @@ export interface Donation {
   created_at: string;
   updated_at: string;
   claimed_by_ngo: ClaimedByNGO | null;
+  matched_ngo: { id: string; name: string; matched_at: string | null } | null;
 }
 
 export interface DonationInput {
@@ -140,6 +143,26 @@ export interface NGOMatch {
   eta_minutes: number | null;
   remaining_capacity_meals: number;
   source: string;
+}
+
+export interface FoodSafetyCheck {
+  id: number;
+  stage: 'pickup' | 'delivery';
+  checked_by_user_id: string | null;
+  temperature_c: number | null;
+  packaging_intact: boolean;
+  appearance_ok: boolean;
+  passed: boolean;
+  notes: string;
+  created_at: string;
+}
+
+export interface PickupInspection {
+  passed: boolean;
+  packaging_intact: boolean;
+  appearance_ok: boolean;
+  temperature_c: number | null;
+  notes: string;
 }
 
 export interface StatusEvent {

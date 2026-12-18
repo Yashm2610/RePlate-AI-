@@ -65,7 +65,7 @@ def test_seed_is_valid_and_idempotent(client):
     donations = client.get("/api/donations").json()
     assert len(donations) == 11
     assert all(d["pickup_deadline"].endswith("Z") for d in donations)
-    completed = [d for d in donations if d["status"] == "completed"]
+    completed = [d for d in donations if d["status"] == "delivered"]
     assert len(completed) == 2
     assert client.get("/api/statistics/impact").json()["meals_rescued"] == 190
 

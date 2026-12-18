@@ -1,10 +1,15 @@
 """Donation lifecycle state machine.
 
-    available ──accept──► accepted ──schedule──► pickup_scheduled
-        │                    │  └──────collect──────┐     │
-        │                    ▼                      ▼     ▼
-        ├──► cancelled ◄─────┴───────────────── collected ──complete──► completed
-        └──► expired   ◄── (automatic, see services.expiry)
+    available ──offer──► matched ──decline──► available
+        │                   │
+        └──accept──► accepted ◄──accept──┘
+                        │ ──schedule──► pickup_scheduled
+                        ▼                    ▼
+              pickup inspection (human): passed → picked_up ──deliver──► delivered
+                                         failed → rejected
+    available / matched / accepted / pickup_scheduled ──► cancelled | expired (automatic)
+
+    Pre-v2 names stay accepted on input: collected = picked_up, completed = delivered.
 
 Guarantees:
 * Only transitions listed in ``TRANSITIONS`` are possible, and only for the
@@ -36,20 +41,30 @@ from ..exceptions import (
     NotFoundError,
 )
 from ..models.enums import DonationStatus as S, NGOAvailability, UserRole
-from ..models.models import NGO, Donation, DonationRequest, DonationStatusEvent, RescueRecord, User
+from ..models.enums import SafetyCheckStage
+from ..models.models import NGO, Donation, DonationRequest, DonationStatusEvent, FoodSafetyCheck, RescueRecord, User
 from ..policy import CO2E_KG_PER_KG_FOOD, DEADLINE_SKEW_SECONDS, to_kg
 from .donations import get_donation
 
 logger = logging.getLogger("replate.lifecycle")
 
 TRANSITIONS: dict[S, frozenset[S]] = {
-    S.AVAILABLE: frozenset({S.ACCEPTED, S.CANCELLED, S.EXPIRED}),
-    S.ACCEPTED: frozenset({S.PICKUP_SCHEDULED, S.COLLECTED, S.CANCELLED, S.EXPIRED}),
-    S.PICKUP_SCHEDULED: frozenset({S.COLLECTED, S.CANCELLED, S.EXPIRED}),
-    S.COLLECTED: frozenset({S.COMPLETED}),
-    S.COMPLETED: frozenset(),
+    S.AVAILABLE: frozenset({S.MATCHED, S.ACCEPTED, S.CANCELLED, S.EXPIRED}),
+    S.MATCHED: frozenset({S.AVAILABLE, S.ACCEPTED, S.CANCELLED, S.EXPIRED}),
+    S.ACCEPTED: frozenset({S.PICKUP_SCHEDULED, S.PICKED_UP, S.REJECTED, S.CANCELLED, S.EXPIRED}),
+    S.PICKUP_SCHEDULED: frozenset({S.PICKED_UP, S.REJECTED, S.CANCELLED, S.EXPIRED}),
+    S.PICKED_UP: frozenset({S.DELIVERED}),
+    S.DELIVERED: frozenset(),
+    S.REJECTED: frozenset(),
     S.CANCELLED: frozenset(),
     S.EXPIRED: frozenset(),
+}
+
+# Targets that need their own endpoint because they carry extra data.
+DEDICATED_ENDPOINT = {
+    S.MATCHED: "POST /donations/{id}/offer",
+    S.AVAILABLE: "POST /donations/{id}/decline",
+    S.REJECTED: "POST /donations/{id}/pickup with a failed inspection",
 }
 
 
@@ -143,20 +158,23 @@ def claim_donation(db: Session, donation_id: str, user: User, requested_ngo_id: 
         raise ForbiddenError("This NGO must be verified by an administrator before accepting donations.", code="ngo_not_verified")
     if ngo.availability == NGOAvailability.OFF_DUTY:
         raise ConflictError("This NGO is marked off-duty. Set availability to active before accepting.", code="ngo_off_duty")
-    if donation.status != S.AVAILABLE:
+    current = donation.status
+    if current not in (S.AVAILABLE, S.MATCHED):
         raise InvalidTransitionError(
-            f"Donation cannot be accepted because current status is '{donation.status.value}'."
+            f"Donation cannot be accepted because current status is '{current.value}'."
         )
+    if current == S.MATCHED and donation.matched_ngo_id != ngo.id:
+        raise ConflictError("This donation is currently offered to another NGO.", code="offered_to_other_ngo")
 
     now = utcnow()
     if donation.pickup_deadline <= now:
-        compare_and_set_status(db, donation, S.AVAILABLE, S.EXPIRED, raise_on_conflict=False)
-        record_event(db, donation.id, S.AVAILABLE, S.EXPIRED, None, "Automatically expired: pickup deadline passed")
+        compare_and_set_status(db, donation, current, S.EXPIRED, raise_on_conflict=False)
+        record_event(db, donation.id, current, S.EXPIRED, None, "Automatically expired: pickup deadline passed")
         db.commit()
         raise ConflictError("The pickup deadline for this donation has passed.", code="donation_expired")
 
     won = compare_and_set_status(
-        db, donation, S.AVAILABLE, S.ACCEPTED, extra_where=Donation.pickup_deadline > now, raise_on_conflict=False
+        db, donation, current, S.ACCEPTED, extra_where=Donation.pickup_deadline > now, raise_on_conflict=False
     )
     if not won:
         db.rollback()
@@ -170,7 +188,9 @@ def claim_donation(db: Session, donation_id: str, user: User, requested_ngo_id: 
             fleet_assigned=ngo.fleet_assigned or None,
         )
     )
-    record_event(db, donation.id, S.AVAILABLE, S.ACCEPTED, user, f"Accepted by {ngo.name}")
+    donation.matched_ngo_id = None
+    donation.matched_at = None
+    record_event(db, donation.id, current, S.ACCEPTED, user, f"Accepted by {ngo.name}")
     _commit(db, "This donation was just accepted by another NGO.")
     logger.info("Donation %s accepted by %s (user %s)", donation.id, ngo.id, user.id)
     return get_donation(db, donation.id)
@@ -214,6 +234,8 @@ def transition(db: Session, donation_id: str, user: User, target: S, note: str =
         return donation  # idempotent: repeating the last step is harmless
     if target == S.ACCEPTED:
         return claim_donation(db, donation_id, user)  # keeps legacy "advance to accepted" working
+    if target in DEDICATED_ENDPOINT and target in TRANSITIONS[current]:
+        raise DomainValidationError(f"Use {DEDICATED_ENDPOINT[target]} for this change.")
     if target not in TRANSITIONS[current]:
         raise InvalidTransitionError(
             f"Invalid status transition from '{current.value}' to '{target.value}'. Allowed: {allowed_targets(current)}"
@@ -224,30 +246,141 @@ def transition(db: Session, donation_id: str, user: User, target: S, note: str =
     elif target == S.EXPIRED:
         if user.role != UserRole.ADMIN:
             raise ForbiddenError("Expiry is applied automatically; only admins can expire a donation manually.")
-    else:  # pickup_scheduled, collected, completed
+    else:  # pickup_scheduled, picked_up, delivered
         _assert_claim_actor(user, donation)
 
     compare_and_set_status(db, donation, current, target)
-
-    if target == S.COMPLETED:
-        claim = donation.claim
-        if claim is None:  # unreachable via TRANSITIONS, kept as a guard for legacy data
-            raise ConflictError("Cannot complete a donation that no NGO accepted.")
-        kg = to_kg(donation.quantity, donation.unit)
-        db.add(
-            RescueRecord(
-                donation_id=donation.id,
-                ngo_id=claim.ngo_id,
-                quantity_rescued=donation.quantity,
-                food_rescued_kg=kg,
-                meals_rescued=donation.estimated_meals,
-                carbon_saved_kg=round(kg * CO2E_KG_PER_KG_FOOD, 1),
-            )
-        )
+    if target == S.CANCELLED:
+        donation.matched_ngo_id = None
+    if target == S.DELIVERED:
+        _write_rescue_record(donation, None)
+        db.add(donation.rescue_record)
+    if target == S.PICKED_UP and not note:
+        note = "Marked picked up without a recorded inspection"
 
     record_event(db, donation.id, current, target, user, note)
     _commit(db, "The status change conflicts with existing records.")
     logger.info("Donation %s: %s -> %s by %s", donation.id, current.value, target.value, user.id)
+    return get_donation(db, donation.id)
+
+
+def _write_rescue_record(donation: Donation, recipients_served: Optional[int]) -> None:
+    claim = donation.claim
+    if claim is None:  # unreachable via TRANSITIONS, kept as a guard for legacy data
+        raise ConflictError("Cannot deliver a donation that no NGO accepted.")
+    kg = to_kg(donation.quantity, donation.unit)
+    donation.rescue_record = RescueRecord(
+        donation_id=donation.id,
+        ngo_id=claim.ngo_id,
+        quantity_rescued=donation.quantity,
+        food_rescued_kg=kg,
+        meals_rescued=donation.estimated_meals,
+        carbon_saved_kg=round(kg * CO2E_KG_PER_KG_FOOD, 1),
+        recipients_served=recipients_served,
+    )
+
+
+# --------------------------------------------------------------------------- v2 operations
+
+def offer_to_ngo(db: Session, donation_id: str, user: User, ngo_id: str) -> Donation:
+    """Donor or admin offers an available donation to one NGO (status → matched)."""
+    donation = get_donation(db, donation_id)
+    _assert_donation_owner(user, donation)
+    if donation.status != S.AVAILABLE:
+        raise InvalidTransitionError(f"Only available donations can be offered; status is '{donation.status.value}'.")
+    ngo = db.get(NGO, ngo_id)
+    if ngo is None:
+        raise NotFoundError(f"NGO '{ngo_id}' not found.")
+    if not ngo.is_verified:
+        raise ForbiddenError("Donations can only be offered to verified NGOs.", code="ngo_not_verified")
+    if ngo.availability == NGOAvailability.OFF_DUTY:
+        raise ConflictError("This NGO is off-duty right now.", code="ngo_off_duty")
+    if donation.pickup_deadline <= utcnow():
+        raise ConflictError("The pickup deadline for this donation has passed.", code="donation_expired")
+    compare_and_set_status(db, donation, S.AVAILABLE, S.MATCHED)
+    donation.matched_ngo_id = ngo.id
+    donation.matched_at = utcnow()
+    record_event(db, donation.id, S.AVAILABLE, S.MATCHED, user, f"Offered to {ngo.name}")
+    _commit(db, "Could not offer this donation due to a conflicting update.")
+    return get_donation(db, donation.id)
+
+
+def decline_offer(db: Session, donation_id: str, user: User, reason: str = "") -> Donation:
+    """The offered NGO declines, or the donor/admin withdraws the offer (matched → available)."""
+    donation = get_donation(db, donation_id)
+    if donation.status != S.MATCHED:
+        raise InvalidTransitionError(f"There is no open offer; status is '{donation.status.value}'.")
+    is_offered_ngo = user.role == UserRole.NGO and user.ngo_id == donation.matched_ngo_id
+    if not is_offered_ngo:
+        _assert_donation_owner(user, donation)
+    ngo_name = donation.matched_ngo.name if donation.matched_ngo else "the NGO"
+    compare_and_set_status(db, donation, S.MATCHED, S.AVAILABLE)
+    donation.matched_ngo_id = None
+    donation.matched_at = None
+    note = f"Declined by {ngo_name}" if is_offered_ngo else f"Offer to {ngo_name} withdrawn"
+    record_event(db, donation.id, S.MATCHED, S.AVAILABLE, user, f"{note}: {reason}" if reason else note)
+    _commit(db, "Could not decline due to a conflicting update.")
+    return get_donation(db, donation.id)
+
+
+def record_pickup(
+    db: Session,
+    donation_id: str,
+    user: User,
+    *,
+    passed: bool,
+    packaging_intact: bool,
+    appearance_ok: bool,
+    temperature_c: Optional[float],
+    notes: str,
+) -> Donation:
+    """The collecting NGO records its pickup inspection. Passed → picked_up; failed → rejected."""
+    donation = get_donation(db, donation_id)
+    current = donation.status
+    if current not in (S.ACCEPTED, S.PICKUP_SCHEDULED):
+        raise InvalidTransitionError(f"Pickup can only be recorded for accepted donations; status is '{current.value}'.")
+    _assert_claim_actor(user, donation)
+    if passed and not (packaging_intact and appearance_ok):
+        raise DomainValidationError("An inspection cannot pass when packaging or appearance failed. Reject the food instead.")
+    if not passed and not notes.strip():
+        raise DomainValidationError("Say why the food was rejected.")
+    target = S.PICKED_UP if passed else S.REJECTED
+    compare_and_set_status(db, donation, current, target)
+    db.add(
+        FoodSafetyCheck(
+            donation_id=donation.id,
+            stage=SafetyCheckStage.PICKUP,
+            checked_by_user_id=user.id,
+            temperature_c=temperature_c,
+            packaging_intact=packaging_intact,
+            appearance_ok=appearance_ok,
+            passed=passed,
+            notes=notes.strip()[:500],
+        )
+    )
+    note = "Picked up after inspection" if passed else f"Rejected at pickup: {notes.strip()}"
+    record_event(db, donation.id, current, target, user, note)
+    _commit(db, "Could not record pickup due to a conflicting update.")
+    return get_donation(db, donation.id)
+
+
+def confirm_delivery(
+    db: Session, donation_id: str, user: User, *, recipients_served: Optional[int], notes: str
+) -> Donation:
+    """The NGO confirms the food reached the people it serves (picked_up → delivered)."""
+    donation = get_donation(db, donation_id)
+    if donation.status != S.PICKED_UP:
+        raise InvalidTransitionError(f"Only picked-up donations can be delivered; status is '{donation.status.value}'.")
+    _assert_claim_actor(user, donation)
+    compare_and_set_status(db, donation, S.PICKED_UP, S.DELIVERED)
+    _write_rescue_record(donation, recipients_served)
+    note = "Delivery confirmed"
+    if recipients_served:
+        note += f", {recipients_served} people served"
+    if notes.strip():
+        note += f": {notes.strip()}"
+    record_event(db, donation.id, S.PICKED_UP, S.DELIVERED, user, note)
+    _commit(db, "The delivery conflicts with existing records.")
     return get_donation(db, donation.id)
 
 

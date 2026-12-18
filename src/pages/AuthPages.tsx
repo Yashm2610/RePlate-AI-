@@ -35,7 +35,7 @@ function AuthLayout({ title, subtitle, children }: { title: string; subtitle?: R
             {[
               'Donors post surplus with a pickup deadline and handling details.',
               'Verified NGOs see what is urgent and nearby, and claim it in one tap.',
-              'Every step is logged, and impact counts only completed rescues.'
+              'Every step is logged, and impact counts only delivered rescues.'
             ].map((line) => (
               <li key={line} className="flex gap-2.5">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-emerald-300" aria-hidden />

@@ -319,7 +319,7 @@ def seed_database():
                 pickup_area="Logistics Hub South",
                 distance_miles=7.9,
                 pickup_deadline=now + datetime.timedelta(hours=24.0),
-                status="collected",
+                status="picked_up",
                 urgency="low",
                 estimated_meals=800,
                 image_url="https://images.unsplash.com/photo-1584473457406-624048518851?auto=format&fit=crop&w=600&q=80"
@@ -341,7 +341,7 @@ def seed_database():
                 pickup_area="Midtown",
                 distance_miles=2.8,
                 pickup_deadline=now - datetime.timedelta(hours=2.0),
-                status="completed",
+                status="delivered",
                 urgency="low",
                 estimated_meals=150,
                 image_url="https://images.unsplash.com/photo-1600271886742-f049cd451bba?auto=format&fit=crop&w=600&q=80"
@@ -429,7 +429,7 @@ def seed_database():
                 pickup_area="Financial District",
                 distance_miles=1.6,
                 pickup_deadline=now - datetime.timedelta(hours=5.0),
-                status="completed",
+                status="delivered",
                 urgency="low",
                 estimated_meals=40,
                 image_url="https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=600&q=80"
@@ -508,7 +508,7 @@ def seed_database():
 
         # Audit trail: record how each seeded donation reached its current status.
         path = [DonationStatus.AVAILABLE, DonationStatus.ACCEPTED, DonationStatus.PICKUP_SCHEDULED,
-                DonationStatus.COLLECTED, DonationStatus.COMPLETED]
+                DonationStatus.PICKED_UP, DonationStatus.DELIVERED]
         for d in donations:
             target = DonationStatus(d.status)
             steps = path[: path.index(target) + 1]

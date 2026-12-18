@@ -1,11 +1,11 @@
 """Food expiry management.
 
 Rules:
-* ``available`` donations expire the moment their pickup deadline passes.
+* ``available`` and ``matched`` donations expire the moment their pickup deadline passes.
 * ``accepted`` / ``pickup_scheduled`` donations expire once the deadline plus a
   grace period (``CLAIMED_EXPIRY_GRACE_MINUTES``, default 30) has passed, which
   covers a driver who is already on site when the deadline ticks over.
-* ``collected`` food is in the NGO's custody and never auto-expires.
+* ``picked_up`` food is in the NGO's custody and never auto-expires.
 
 Design: there is no background scheduler. A sweep runs lazily before reads that
 expose donation state (list, detail, stats) and before a claim, and admins can
@@ -23,7 +23,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from ..database import utcnow
-from ..models.enums import CLAIMED_STATUSES, DonationStatus
+from ..models.enums import CLAIMED_STATUSES, OPEN_STATUSES, DonationStatus
 from ..models.models import Donation, User
 from .lifecycle import claimed_expiry_cutoff, compare_and_set_status, record_event
 
@@ -35,7 +35,7 @@ EXPIRY_NOTE = "Automatically expired: pickup deadline passed"
 def find_overdue(db: Session, now: dt.datetime) -> list[Donation]:
     stmt = select(Donation).where(
         or_(
-            and_(Donation.status == DonationStatus.AVAILABLE, Donation.pickup_deadline <= now),
+            and_(Donation.status.in_(OPEN_STATUSES), Donation.pickup_deadline <= now),
             and_(Donation.status.in_(CLAIMED_STATUSES), Donation.pickup_deadline <= claimed_expiry_cutoff(now)),
         )
     )

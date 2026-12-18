@@ -71,7 +71,7 @@ def meals_committed_today(db: Session, now: dt.datetime) -> dict[str, int]:
         .join(Donation, Donation.id == DonationRequest.donation_id)
         .where(
             DonationRequest.created_at >= day_start,
-            Donation.status.notin_([DonationStatus.CANCELLED, DonationStatus.EXPIRED]),
+            Donation.status.notin_([DonationStatus.CANCELLED, DonationStatus.EXPIRED, DonationStatus.REJECTED]),
         )
         .group_by(DonationRequest.ngo_id)
     )

@@ -20,7 +20,7 @@ def _status_counts(db: Session) -> dict[S, int]:
 
 def dashboard_stats(db: Session) -> dict:
     counts = _status_counts(db)
-    active = (S.AVAILABLE, S.ACCEPTED, S.PICKUP_SCHEDULED)
+    active = (S.AVAILABLE, S.MATCHED, S.ACCEPTED, S.PICKUP_SCHEDULED)
     meals_active = db.execute(
         select(func.coalesce(func.sum(Donation.estimated_meals), 0)).where(Donation.status.in_(active))
     ).scalar_one()
@@ -28,7 +28,7 @@ def dashboard_stats(db: Session) -> dict:
     return {
         "active_donations": sum(counts.get(s, 0) for s in active),
         "pending_pickups": counts.get(S.ACCEPTED, 0) + counts.get(S.PICKUP_SCHEDULED, 0),
-        "completed_rescues": counts.get(S.COLLECTED, 0) + counts.get(S.COMPLETED, 0),
+        "completed_rescues": counts.get(S.PICKED_UP, 0) + counts.get(S.DELIVERED, 0),
         "total_meals_capacity": int(meals_active),
         "total_carbon_offset_kg": round(float(carbon), 1),
     }
@@ -48,7 +48,7 @@ def impact_stats(db: Session) -> dict:
     ).scalar_one()
 
     counts = _status_counts(db)
-    completed, expired = counts.get(S.COMPLETED, 0), counts.get(S.EXPIRED, 0)
+    completed, expired = counts.get(S.DELIVERED, 0), counts.get(S.EXPIRED, 0) + counts.get(S.REJECTED, 0)
     # Success = share of resolved donations that were rescued. Donor
     # cancellations are not counted as failures.
     resolved = completed + expired

@@ -9,13 +9,13 @@ import { Button, EmptyState, ErrorState, Modal, PageHeader, SkeletonRows, Stat, 
 import { DonationCard } from '../components/donation';
 import { DonationFormModal } from '../components/DonationFormModal';
 import { navigate } from '../router';
-import { formatNumber } from '../utils';
+import { ACTIVE_STATUSES, formatNumber } from '../utils';
 
 type View = 'active' | 'progress' | 'history';
 const VIEW_STATUSES: Record<View, RescueStatus[]> = {
-  active: ['available'],
-  progress: ['accepted', 'pickup_scheduled', 'collected'],
-  history: ['completed', 'cancelled', 'expired']
+  active: ['available', 'matched'],
+  progress: ['accepted', 'pickup_scheduled', 'picked_up'],
+  history: ['delivered', 'rejected', 'cancelled', 'expired']
 };
 
 export function DonorDashboard() {
@@ -33,7 +33,7 @@ export function DonorDashboard() {
   const list = donations.data ?? [];
   const counts = useMemo(() => {
     const by = (statuses: RescueStatus[]) => list.filter((d) => statuses.includes(d.status));
-    const completed = by(['completed']);
+    const completed = by(['delivered']);
     return {
       active: by(VIEW_STATUSES.active).length,
       progress: by(VIEW_STATUSES.progress).length,
@@ -64,11 +64,11 @@ export function DonorDashboard() {
       <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Waiting for an NGO" value={counts.active} icon={<Clock3 className="h-4 w-4" />} loading={donations.loading && !donations.data} />
         <Stat label="Pickups in progress" value={counts.progress} icon={<Truck className="h-4 w-4" />} loading={donations.loading && !donations.data} />
-        <Stat label="Completed rescues" value={counts.completed} icon={<CheckCircle2 className="h-4 w-4" />} loading={donations.loading && !donations.data} />
+        <Stat label="Delivered rescues" value={counts.completed} icon={<CheckCircle2 className="h-4 w-4" />} loading={donations.loading && !donations.data} />
         <Stat
           label="Meals rescued"
           value={formatNumber(counts.mealsCompleted)}
-          hint="Estimated from quantity, completed rescues only"
+          hint="Estimated from quantity, delivered rescues only"
           icon={<Utensils className="h-4 w-4" />}
           loading={donations.loading && !donations.data}
         />
@@ -113,7 +113,7 @@ export function DonorDashboard() {
                       Edit
                     </Button>
                   )}
-                  {['available', 'accepted', 'pickup_scheduled'].includes(d.status) && (
+                  {ACTIVE_STATUSES.includes(d.status) && (
                     <Button size="sm" variant="ghost" className="text-red-700 hover:bg-red-50" icon={<XCircle className="h-3.5 w-3.5" />} onClick={() => setConfirmCancel(d)}>
                       Cancel
                     </Button>

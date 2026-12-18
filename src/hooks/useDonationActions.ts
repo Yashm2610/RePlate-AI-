@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react';
 import { api } from '../services/api';
-import type { Donation } from '../types';
+import type { Donation, PickupInspection } from '../types';
 import { useApp } from '../context/AppContext';
 
-type Action = 'accept' | 'cancel' | 'collected' | 'completed' | 'schedule';
+type Action = 'accept' | 'cancel' | 'schedule' | 'pickup' | 'deliver' | 'offer' | 'decline';
 
 /**
  * Lifecycle actions with consistent feedback. `pending` holds "<action>:<id>" so
@@ -43,7 +43,11 @@ export function useDonationActions(onChanged?: (donation: Donation | null, id: s
       }, 'Donation cancelled'),
     schedule: (d: Donation, pickupIso: string, fleet?: string) =>
       run('schedule', d, () => api.schedulePickup(d.id, pickupIso, fleet), 'Pickup scheduled'),
-    markCollected: (d: Donation) => run('collected', d, () => api.updateStatus(d.id, 'collected'), 'Marked as collected'),
-    markCompleted: (d: Donation) => run('completed', d, () => api.updateStatus(d.id, 'completed'), 'Rescue completed')
+    recordPickup: (d: Donation, inspection: PickupInspection) =>
+      run('pickup', d, () => api.recordPickup(d.id, inspection), inspection.passed ? 'Pickup recorded' : 'Food rejected and recorded'),
+    confirmDelivery: (d: Donation, recipientsServed: number | null, notes: string) =>
+      run('deliver', d, () => api.confirmDelivery(d.id, recipientsServed, notes), 'Delivery confirmed'),
+    offer: (d: Donation, ngoId: string, ngoName: string) => run('offer', d, () => api.offerDonation(d.id, ngoId), `Offered to ${ngoName}`),
+    decline: (d: Donation, reason = '') => run('decline', d, () => api.declineOffer(d.id, reason), 'Offer closed')
   };
 }

@@ -2,9 +2,11 @@ import type {
   DashboardStats,
   Donation,
   DonationInput,
+  FoodSafetyCheck,
   ImpactStats,
   NGO,
   NGOMatch,
+  PickupInspection,
   RescueStatus,
   StatusEvent,
   UrgencyAnalysis,
@@ -325,6 +327,18 @@ export const api = {
     }, 'Could not update status'),
   getAnalysis: (id: string) => request<UrgencyAnalysis>(`/donations/${encodeURIComponent(id)}/ai-analysis`),
   getMatches: (id: string) => request<NGOMatch[]>(`/donations/${encodeURIComponent(id)}/match-ngos`),
+  offerDonation: (id: string, ngoId: string) =>
+    request<Donation>(`/donations/${encodeURIComponent(id)}/offer`, { method: 'POST', body: JSON.stringify({ ngo_id: ngoId }) }, 'Could not offer donation'),
+  declineOffer: (id: string, reason = '') =>
+    request<Donation>(`/donations/${encodeURIComponent(id)}/decline`, { method: 'POST', body: JSON.stringify({ reason }) }, 'Could not decline'),
+  recordPickup: (id: string, inspection: PickupInspection) =>
+    request<Donation>(`/donations/${encodeURIComponent(id)}/pickup`, { method: 'POST', body: JSON.stringify(inspection) }, 'Could not record pickup'),
+  confirmDelivery: (id: string, recipientsServed: number | null, notes: string) =>
+    request<Donation>(`/donations/${encodeURIComponent(id)}/deliver`, {
+      method: 'POST',
+      body: JSON.stringify({ recipients_served: recipientsServed, notes })
+    }, 'Could not confirm delivery'),
+  getSafetyChecks: (id: string) => request<FoodSafetyCheck[]>(`/donations/${encodeURIComponent(id)}/safety-checks`),
   getHistory: (id: string) => request<StatusEvent[]>(`/donations/${encodeURIComponent(id)}/history`),
 
   listNgos: () => request<NGO[]>('/ngos', {}, 'Could not load NGOs'),

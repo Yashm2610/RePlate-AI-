@@ -48,10 +48,12 @@ export function localInputToIso(value: string): string {
 
 export const STATUS_META: Record<RescueStatus, { label: string; tone: Tone; description: string }> = {
   available: { label: 'Available', tone: 'brand', description: 'Waiting for an NGO to accept' },
+  matched: { label: 'Offered', tone: 'brand', description: 'Offered to one NGO, waiting for its answer' },
   accepted: { label: 'Accepted', tone: 'info', description: 'An NGO has claimed this donation' },
   pickup_scheduled: { label: 'Pickup scheduled', tone: 'info', description: 'Collection time confirmed' },
-  collected: { label: 'Collected', tone: 'info', description: 'Food picked up, on the way to distribution' },
-  completed: { label: 'Completed', tone: 'success', description: 'Rescue delivered and recorded' },
+  picked_up: { label: 'Picked up', tone: 'info', description: 'Inspected and picked up, on the way to people in need' },
+  delivered: { label: 'Delivered', tone: 'success', description: 'Delivered to people in need and recorded' },
+  rejected: { label: 'Rejected', tone: 'danger', description: 'Refused at pickup after a failed inspection' },
   cancelled: { label: 'Cancelled', tone: 'neutral', description: 'Withdrawn by the donor or an admin' },
   expired: { label: 'Expired', tone: 'danger', description: 'Pickup deadline passed before collection' }
 };
@@ -72,4 +74,7 @@ export const TEMPERATURE_LABEL: Record<TemperatureRequirement, string> = {
 
 export type Tone = 'neutral' | 'brand' | 'info' | 'success' | 'warning' | 'danger';
 
-export const WORKFLOW: RescueStatus[] = ['available', 'accepted', 'pickup_scheduled', 'collected', 'completed'];
+export const WORKFLOW: RescueStatus[] = ['available', 'accepted', 'pickup_scheduled', 'picked_up', 'delivered'];
+/** Statuses where the donation is still open or in progress (cancellable by its donor). */
+export const ACTIVE_STATUSES: RescueStatus[] = ['available', 'matched', 'accepted', 'pickup_scheduled'];
+export const isTerminal = (s: RescueStatus) => ['delivered', 'rejected', 'cancelled', 'expired'].includes(s);

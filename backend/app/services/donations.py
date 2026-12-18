@@ -22,7 +22,7 @@ DEFAULT_IMAGES = {
 FALLBACK_IMAGE = "https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=600&q=80"
 
 # Load the claim and its NGO in the same round trips (avoids N+1 queries in lists).
-_LOAD_OPTIONS = (selectinload(Donation.claim).joinedload(DonationRequest.ngo),)
+_LOAD_OPTIONS = (selectinload(Donation.claim).joinedload(DonationRequest.ngo), selectinload(Donation.matched_ngo))
 
 
 def get_donation(db: Session, donation_id: str) -> Donation:
@@ -135,6 +135,11 @@ def serialize_donation(d: Donation, now: Optional[dt.datetime] = None) -> dict:
         "created_at": d.created_at,
         "updated_at": d.updated_at,
         "claimed_by_ngo": claimed,
+        "matched_ngo": (
+            {"id": d.matched_ngo.id, "name": d.matched_ngo.name, "matched_at": d.matched_at}
+            if d.status == DonationStatus.MATCHED and d.matched_ngo is not None
+            else None
+        ),
     }
 
 

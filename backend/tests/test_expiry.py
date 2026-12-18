@@ -54,7 +54,7 @@ def test_collected_food_never_auto_expires(client, factory, ngo_user, create_don
     client.post(f"/api/donations/{d['id']}/accept", json={}, headers=h)
     client.patch(f"/api/donations/{d['id']}/status", json={"status": "collected"}, headers=h)
     set_deadline(d["id"], -48)
-    assert client.get(f"/api/donations/{d['id']}").json()["status"] == "collected"
+    assert client.get(f"/api/donations/{d['id']}").json()["status"] == "picked_up"
 
 
 def test_claiming_an_overdue_donation_fails_and_expires_it(client, factory, ngo_user, create_donation):

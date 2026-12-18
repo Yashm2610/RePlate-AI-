@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from ..models.enums import (
     DonationStatus,
+    SafetyCheckStage,
     FoodCategory,
     NGOAvailability,
     TemperatureRequirement,
@@ -268,6 +269,12 @@ class ClaimedByNGO(BaseModel):
     pickupTime: Optional[dt.datetime] = None
 
 
+class MatchedNGO(BaseModel):
+    id: str
+    name: str
+    matched_at: Optional[dt.datetime] = None
+
+
 class DonationOut(BaseModel):
     id: str
     donor_id: str
@@ -297,6 +304,7 @@ class DonationOut(BaseModel):
     created_at: dt.datetime
     updated_at: dt.datetime
     claimed_by_ngo: Optional[ClaimedByNGO] = None
+    matched_ngo: Optional[MatchedNGO] = Field(None, description="Set while status is 'matched'.")
 
 
 class AcceptDonationRequest(APIModel):
@@ -323,6 +331,41 @@ class UpdateStatusRequest(APIModel):
     @classmethod
     def _lower(cls, v):
         return v.strip().lower() if isinstance(v, str) else v
+
+
+class OfferRequest(APIModel):
+    ngo_id: str = Field(..., min_length=1, max_length=32)
+
+
+class DeclineRequest(APIModel):
+    reason: str = Field("", max_length=200)
+
+
+class PickupInspectionRequest(APIModel):
+    """What the collecting person checked. ``passed`` is their decision, not the platform's."""
+
+    passed: bool
+    packaging_intact: bool
+    appearance_ok: bool = Field(..., description="Look and smell as expected")
+    temperature_c: Optional[float] = Field(None, ge=-40, le=100)
+    notes: str = Field("", max_length=500)
+
+
+class DeliveryConfirmRequest(APIModel):
+    recipients_served: Optional[int] = Field(None, ge=0, le=100_000, description="People served, as reported by the NGO")
+    notes: str = Field("", max_length=200)
+
+
+class FoodSafetyCheckOut(ORMModel):
+    id: int
+    stage: SafetyCheckStage
+    checked_by_user_id: Optional[str] = None
+    temperature_c: Optional[float] = None
+    packaging_intact: bool
+    appearance_ok: bool
+    passed: bool
+    notes: str
+    created_at: dt.datetime
 
 
 class StatusEventOut(ORMModel):

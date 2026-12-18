@@ -8,6 +8,7 @@ import { FOOD_CATEGORIES, type Donation, type NGO, type NGOAvailability, type Re
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, ErrorState, Field, PageHeader, SkeletonRows, Spinner, Tabs } from '../components/ui';
 import { DonationCard } from '../components/donation';
 import { SchedulePickupModal } from '../components/SchedulePickupModal';
+import { DeliveryConfirmModal, PickupInspectionModal } from '../components/RescueModals';
 import { navigate } from '../router';
 import { formatNumber } from '../utils';
 
@@ -35,7 +36,17 @@ function NgoStatusAlert({ ngo }: { ngo: NGO | null | undefined }) {
 
 export function NgoQueuePage() {
   const ngo = useMyNgo();
-  const donations = useResource(() => api.listDonations({ status: 'available', limit: 500 }), [], { pollMs: 20_000 });
+  const { user } = useApp();
+  const myNgoId = user?.ngo_id;
+  // Open donations plus any offered specifically to this NGO.
+  const donations = useResource(
+    () =>
+      Promise.all([api.listDonations({ status: 'available', limit: 500 }), api.listDonations({ status: 'matched', limit: 500 })]).then(
+        ([open, matched]) => [...matched.filter((d) => d.matched_ngo?.id === myNgoId), ...open]
+      ),
+    [myNgoId],
+    { pollMs: 20_000 }
+  );
   const [category, setCategory] = useState('all');
   const [urgency, setUrgency] = useState<'all' | UrgencyLevel>('all');
   const [search, setSearch] = useState('');
@@ -54,7 +65,7 @@ export function NgoQueuePage() {
       .filter((d) => category === 'all' || d.category === category)
       .filter((d) => urgency === 'all' || d.urgency === urgency)
       .filter((d) => !q || `${d.food_name} ${d.donor_name} ${d.pickup_area} ${d.pickup_location}`.toLowerCase().includes(q))
-      .sort((a, b) => b.priority_score - a.priority_score);
+      .sort((a, b) => Number(b.status === 'matched') - Number(a.status === 'matched') || b.priority_score - a.priority_score);
   }, [donations.data, category, urgency, search]);
 
   const critical = (donations.data ?? []).filter((d) => d.urgency === 'critical').length;
@@ -64,7 +75,7 @@ export function NgoQueuePage() {
       <PageHeader
         eyebrow={ngo.data?.name}
         title="Available food"
-        description="Sorted by urgency: the server's priority score combines time left, food type and storage. Updates every 20 seconds."
+        description="Food that needs collecting, most urgent first. Offers made directly to your NGO are pinned to the top. Updates every 20 seconds."
         actions={critical > 0 ? <Badge tone="danger" dot>{critical} critical</Badge> : undefined}
       />
       <NgoStatusAlert ngo={ngo.data} />
@@ -108,6 +119,7 @@ export function NgoQueuePage() {
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {visible.map((d) => {
             const outsideScope = accepts.size > 0 && !accepts.has(d.category);
+            const offered = d.status === 'matched';
             return (
               <DonationCard
                 key={d.id}
@@ -124,7 +136,13 @@ export function NgoQueuePage() {
                     >
                       Accept
                     </Button>
+                    {offered && (
+                      <Button size="sm" variant="secondary" loading={actions.isPending('decline', d.id)} disabled={Boolean(actions.pending)} onClick={() => actions.decline(d)}>
+                        Decline
+                      </Button>
+                    )}
                     <Button size="sm" variant="secondary" onClick={() => navigate(`/app/donations/${d.id}`)}>Details & match</Button>
+                    {offered && <Badge tone="brand">Offered to you</Badge>}
                     {outsideScope && <span className="self-center text-xs text-amber-800">Not in your accepted categories</span>}
                   </>
                 }
@@ -141,8 +159,8 @@ export function NgoQueuePage() {
 
 type RescueView = 'active' | 'done';
 const RESCUE_STATUSES: Record<RescueView, RescueStatus[]> = {
-  active: ['accepted', 'pickup_scheduled', 'collected'],
-  done: ['completed', 'cancelled', 'expired']
+  active: ['accepted', 'pickup_scheduled', 'picked_up'],
+  done: ['delivered', 'rejected', 'cancelled', 'expired']
 };
 
 export function NgoRescuesPage() {
@@ -150,6 +168,8 @@ export function NgoRescuesPage() {
   const rescues = useResource(() => api.listDonations({ ngo_id: user!.ngo_id!, limit: 500 }), [user?.ngo_id], { pollMs: 30_000 });
   const [view, setView] = useState<RescueView>('active');
   const [scheduling, setScheduling] = useState<Donation | null>(null);
+  const [inspecting, setInspecting] = useState<Donation | null>(null);
+  const [delivering, setDelivering] = useState<Donation | null>(null);
   const actions = useDonationActions((updated, id) => rescues.setData((list) => list?.map((d) => (d.id === id && updated ? updated : d))));
 
   const list = rescues.data ?? [];
@@ -160,7 +180,23 @@ export function NgoRescuesPage() {
 
   return (
     <>
-      <PageHeader title="My rescues" description="Donations your NGO has claimed. Schedule the pickup, then confirm collection and delivery." />
+      <PageHeader title="My rescues" description="Donations your NGO has claimed. Each one goes: schedule pickup → check and pick up → confirm delivery." />
+      <PickupInspectionModal
+        donation={inspecting}
+        busy={Boolean(inspecting && actions.isPending('pickup', inspecting.id))}
+        onClose={() => setInspecting(null)}
+        onSubmit={async (inspection) => {
+          if (inspecting && (await actions.recordPickup(inspecting, inspection))) setInspecting(null);
+        }}
+      />
+      <DeliveryConfirmModal
+        donation={delivering}
+        busy={Boolean(delivering && actions.isPending('deliver', delivering.id))}
+        onClose={() => setDelivering(null)}
+        onSubmit={async (people, notes) => {
+          if (delivering && (await actions.confirmDelivery(delivering, people, notes))) setDelivering(null);
+        }}
+      />
       <div className="mb-4">
         <Tabs label="Rescue status" value={view} onChange={setView} items={[{ value: 'active', label: 'In progress', count: count('active') }, { value: 'done', label: 'Finished', count: count('done') }]} />
       </div>
@@ -189,14 +225,14 @@ export function NgoRescuesPage() {
                       <Button size="sm" variant={d.status === 'accepted' ? 'primary' : 'secondary'} icon={<CalendarClock className="h-3.5 w-3.5" />} disabled={Boolean(actions.pending)} onClick={() => setScheduling(d)}>
                         {d.status === 'accepted' ? 'Schedule pickup' : 'Reschedule'}
                       </Button>
-                      <Button size="sm" variant={d.status === 'pickup_scheduled' ? 'primary' : 'secondary'} icon={<Truck className="h-3.5 w-3.5" />} loading={actions.isPending('collected', d.id)} disabled={Boolean(actions.pending)} onClick={() => actions.markCollected(d)}>
-                        Mark collected
+                      <Button size="sm" variant={d.status === 'pickup_scheduled' ? 'primary' : 'secondary'} icon={<Truck className="h-3.5 w-3.5" />} disabled={Boolean(actions.pending)} onClick={() => setInspecting(d)}>
+                        Record pickup
                       </Button>
                     </>
                   )}
-                  {d.status === 'collected' && (
-                    <Button size="sm" icon={<CheckCircle2 className="h-3.5 w-3.5" />} loading={actions.isPending('completed', d.id)} disabled={Boolean(actions.pending)} onClick={() => actions.markCompleted(d)}>
-                      Confirm delivered
+                  {d.status === 'picked_up' && (
+                    <Button size="sm" icon={<CheckCircle2 className="h-3.5 w-3.5" />} disabled={Boolean(actions.pending)} onClick={() => setDelivering(d)}>
+                      Confirm delivery
                     </Button>
                   )}
                   <Button size="sm" variant="ghost" onClick={() => navigate(`/app/donations/${d.id}`)}>Details</Button>

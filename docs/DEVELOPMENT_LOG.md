@@ -9,10 +9,10 @@ Resume work from **"Next steps"** at the bottom.
 
 | Area | State |
 |---|---|
-| Backend tests | 96 passing (`cd backend && pytest`) |
+| Backend tests | 108 passing (`cd backend && pytest`) |
 | Frontend type check | passing (`npx tsc -b`) |
 | Branch | `feature/production-backend` (not pushed) |
-| Current phase | Phase 4 — lifecycle v2 (next) |
+| Current phase | Phase 5 — notifications & real-time (next) |
 
 ---
 

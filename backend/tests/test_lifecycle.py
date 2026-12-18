@@ -15,7 +15,7 @@ def advance(client, factory, user, donation_id, status):
 
 
 def test_transition_table_is_closed_over_terminal_states():
-    for terminal in (DonationStatus.COMPLETED, DonationStatus.CANCELLED, DonationStatus.EXPIRED):
+    for terminal in (DonationStatus.DELIVERED, DonationStatus.REJECTED, DonationStatus.CANCELLED, DonationStatus.EXPIRED):
         assert lifecycle.TRANSITIONS[terminal] == frozenset()
     assert set(lifecycle.TRANSITIONS) == set(DonationStatus)
 
@@ -34,9 +34,9 @@ def test_full_rescue_happy_path(client, factory, ngo_user, create_donation, db):
     assert r.json()["status"] == "pickup_scheduled"
     assert r.json()["claimed_by_ngo"]["fleetAssigned"] == "Van 7"
 
-    assert advance(client, factory, ngo_user, d["id"], "collected").json()["status"] == "collected"
+    assert advance(client, factory, ngo_user, d["id"], "collected").json()["status"] == "picked_up"
     r = client.post(f"/api/donations/{d['id']}/complete", headers=h)
-    assert r.json()["status"] == "completed"
+    assert r.json()["status"] == "delivered"
 
     record = db.query(RescueRecord).filter_by(donation_id=d["id"]).one()
     assert record.ngo_id == ngo_user.ngo_id
@@ -46,7 +46,7 @@ def test_full_rescue_happy_path(client, factory, ngo_user, create_donation, db):
     assert impact["meals_rescued"] == 30 and impact["food_rescued_kg"] == 20.0 and impact["rescue_success_rate"] == 100.0
 
     history = client.get(f"/api/donations/{d['id']}/history", headers=h).json()
-    assert [e["to_status"] for e in history] == ["available", "accepted", "pickup_scheduled", "collected", "completed"]
+    assert [e["to_status"] for e in history] == ["available", "accepted", "pickup_scheduled", "picked_up", "delivered"]
 
 
 def test_invalid_transitions_are_rejected(client, factory, ngo_user, admin, create_donation):
