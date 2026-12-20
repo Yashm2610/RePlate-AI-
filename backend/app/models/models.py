@@ -379,3 +379,17 @@ class OutboxEvent(Base):
     topic: Mapped[str] = mapped_column(String(64), nullable=False)
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)
     created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False, index=True)
+
+
+class ConsumerCursor(Base):
+    """How far each outbox consumer (worker, webhook sender, ...) has read.
+
+    Advanced in the same transaction as the consumer's own writes, so delivery
+    is at-least-once and resumes exactly where it stopped after a crash.
+    """
+
+    __tablename__ = "consumer_cursors"
+
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    last_event_id: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow, nullable=False)

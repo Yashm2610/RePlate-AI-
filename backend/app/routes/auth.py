@@ -26,10 +26,10 @@ from ..services import accounts, sessions
 router = APIRouter(prefix="/api/auth", tags=["Authentication"], responses={k: ERROR_RESPONSES[k] for k in (401, 422)})
 
 # Failed sign-ins per account email, and (looser, since NAT/offices share IPs) per client IP.
-login_limiter = SlidingWindowLimiter(settings.login_max_attempts, settings.login_window_seconds)
-ip_login_limiter = SlidingWindowLimiter(settings.login_max_attempts * 4, settings.login_window_seconds)
+login_limiter = SlidingWindowLimiter(settings.login_max_attempts, settings.login_window_seconds, name="login")
+ip_login_limiter = SlidingWindowLimiter(settings.login_max_attempts * 4, settings.login_window_seconds, name="login_ip")
 # Emails sent (reset / verification) per address and per IP, to prevent mail bombing.
-mail_limiter = SlidingWindowLimiter(3, 15 * 60)
+mail_limiter = SlidingWindowLimiter(3, 15 * 60, name="mail")
 
 
 def _ip(request: Request) -> str:

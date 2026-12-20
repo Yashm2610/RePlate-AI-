@@ -9,7 +9,7 @@ Resume work from **"Next steps"** at the bottom.
 
 | Area | State |
 |---|---|
-| Backend tests | 120 passing (`cd backend && pytest`) |
+| Backend tests | 129 passing (`cd backend && pytest`) |
 | Frontend type check | passing (`npx tsc -b`) |
 | Branch | `feature/production-backend` (not pushed) |
 | Current phase | Phase 6 — background jobs (next) |
@@ -144,6 +144,24 @@ fallback: WS got 404, client backed off silently and pages kept polling.
 `/api/ws` is not covered by rate limiting; multi-instance fan-out relies on each instance polling
 the shared DB (fine at this scale; Redis pub/sub is an option in Phase 6).
 
+### Phase 6 — background jobs (2026-12-20)
+- `app/worker.py`: Celery app + beat schedule (expiry sweep 60 s, pickup reminders 60 s,
+  notification emails 15 s). Tasks wrap plain functions in `services/jobs.py`; all idempotent,
+  `acks_late`. Run worker and beat as separate processes (`-B` is unsupported on Windows).
+- `consume_outbox(db, consumer, handler)`: per-consumer cursor in `consumer_cursors` (migration
+  0005), row-locked, committed with the handler's writes → at-least-once, resumes after crashes.
+- Pickup reminders: one per donation to the collecting NGO's staff when the deadline is within
+  `REMINDER_MINUTES_BEFORE_DEADLINE` (60). Optional emailed copies of notifications
+  (`NOTIFICATION_EMAILS=true`, default off) through the existing mailer.
+- `REDIS_URL`: rate limits move to Redis sorted sets (shared by all workers); any Redis error →
+  in-memory fallback for 30 s. `/health` reports `redis: ok | unreachable | not_configured` and
+  stays healthy without it. Donation endpoints never touch Redis or Celery.
+
+**Verified:** pytest 129 passed (9 new). Against a real Redis 7 container: two limiter instances
+shared one window (blocked with retry-after); Celery worker + beat on a scratch DB ran all three
+schedules, sent exactly one reminder for a claim due in 30 min, email consumer cursor reached the
+latest outbox id.
+
 ---
 
 ## Phased plan for the master brief
@@ -157,7 +175,7 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 | 3 | Frontend auth & real data | ✅ done — login/register pages, protected routes, role-based nav, remove hard-coded org names / fake metrics, loading/empty/error states, fix field mismatch & safety default text | — |
 | 4 | Lifecycle v2 | ✅ done — add MATCHED, REJECTED, rename PICKED_UP/DELIVERED (migration maps collected→picked_up, completed→delivered; API aliases kept), NGO reject, delivery confirmation, food-safety records, preparation time | Confirm status renames |
 | 5 | Notifications | ✅ done (email notifications deferred) — `notifications` table + in-app API, idempotent outbox (unique event key), email via provider; WebSocket push with polling fallback | — |
-| 6 | Background jobs | Redis + Celery worker/beat consuming the outbox: expiry checks, reminders, analytics; core transactions stay synchronous | — |
+| 6 | Background jobs | ✅ done — Redis + Celery worker/beat consuming the outbox: expiry checks, reminders, analytics; core transactions stay synchronous | — |
 | 7 | n8n | signed (HMAC) outbound webhooks from the outbox, retry/dedupe, docker-compose n8n, documented workflow JSON exports | — |
 | 8 | Images | S3-compatible/Cloudinary storage adapter, upload endpoint, type/size validation, cleanup | Provider + credentials |
 | 9 | AI services | NL donation assistant (LLM, configurable, schema-validated, rule fallback); demand forecasting (only with sufficient history, reports metrics); anomaly detection (duplicate/unrealistic rules first) | LLM provider + key |
@@ -177,7 +195,7 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 
 ## Open issues / known limitations
 - No geocoding: frontend-created donations lack coordinates (matching falls back to donor-reported distance).
-- Rate limits are per process; with several workers/replicas the effective limit multiplies (Redis in Phase 6).
+- Rate limits are per process unless `REDIS_URL` is set.
 - Email delivery needs SMTP settings; without them links go to the console/file mailer.
 - No automated frontend tests yet (Phase 13); the CDP run above was manual/scripted outside the repo.
 - Not yet exercised against a live PostgreSQL instance (Phase 11 compose will do this).
@@ -190,6 +208,4 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 - Pace: commit each phase, continue phase by phase.
 
 ## Next steps
-1. Phase 6 (background jobs): Redis + Celery worker/beat reading the outbox with their own cursor
-   (scheduled expiry sweep, pickup reminders, optional email notifications); donation
-   transactions stay synchronous and must keep working with Redis down.
+1. Phase 7 (n8n): signed outbound webhooks from the outbox with retry/dedupe; compose service; workflow export.

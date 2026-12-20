@@ -58,3 +58,6 @@ yarn-error.log*
 
 # Development mail captured by MAIL_BACKEND=file
 backend/outbox_mail/
+
+# Celery beat local schedule
+celerybeat-schedule*

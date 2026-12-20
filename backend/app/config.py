@@ -69,6 +69,10 @@ class Settings:
     mail_from: str = "RePlate AI <no-reply@replate.local>"
     mail_file_dir: str = ""
     realtime_enabled: bool = True
+    redis_url: str = ""
+    celery_broker_url: str = ""
+    reminder_minutes_before_deadline: int = 60
+    notification_emails: bool = False
     outbox_poll_seconds: float = 1.0
     outbox_retention_hours: int = 72
     smtp_host: str = ""
@@ -130,6 +134,10 @@ def load_settings() -> Settings:
         mail_backend=os.getenv("MAIL_BACKEND", "console").strip().lower(),
         mail_from=os.getenv("MAIL_FROM", "RePlate AI <no-reply@replate.local>").strip(),
         realtime_enabled=_bool("REALTIME_ENABLED", True),
+        redis_url=os.getenv("REDIS_URL", "").strip(),
+        celery_broker_url=(os.getenv("CELERY_BROKER_URL", "").strip() or os.getenv("REDIS_URL", "").strip()),
+        reminder_minutes_before_deadline=_int("REMINDER_MINUTES_BEFORE_DEADLINE", 60),
+        notification_emails=_bool("NOTIFICATION_EMAILS", False),
         outbox_poll_seconds=float(os.getenv("OUTBOX_POLL_SECONDS", "1.0")),
         outbox_retention_hours=_int("OUTBOX_RETENTION_HOURS", 72),
         mail_file_dir=os.getenv("MAIL_FILE_DIR", str(BACKEND_DIR / "outbox_mail")).strip(),

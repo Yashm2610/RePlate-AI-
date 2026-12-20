@@ -48,7 +48,7 @@ def test_ngo_staff_update_own_profile_only(client, factory, ngo_user):
 
 
 def test_health(client):
-    assert client.get("/health").json() == {"status": "healthy", "database": "ok"}
+    assert client.get("/health").json() == {"status": "healthy", "database": "ok", "redis": "not_configured"}
     assert client.get("/api/health").status_code == 200
 
 

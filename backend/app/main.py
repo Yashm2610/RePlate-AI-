@@ -145,4 +145,12 @@ def health_check(db: Session = Depends(get_db)):
     except Exception:
         logger.exception("Health check: database unreachable")
         return JSONResponse(status_code=503, content={"status": "unhealthy", "database": "unreachable"})
-    return {"status": "healthy", "database": "ok"}
+    from app import redis_client
+
+    redis_state = redis_client.ping()
+    # Redis is optional: its absence never makes the API unhealthy.
+    return {
+        "status": "healthy",
+        "database": "ok",
+        "redis": "not_configured" if redis_state is None else ("ok" if redis_state else "unreachable"),
+    }

@@ -10,3 +10,6 @@ alembic>=1.13,<2.0
 PyJWT>=2.8,<3.0
 # PostgreSQL driver (used when DATABASE_URL points at Postgres; harmless otherwise).
 psycopg[binary]>=3.2,<4.0
+# Background jobs (optional at runtime: only the worker/beat processes need a broker).
+celery>=5.4,<6
+redis>=5,<7
