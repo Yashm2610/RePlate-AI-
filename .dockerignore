@@ -1,0 +1,11 @@
+node_modules
+dist
+backend
+git-bin
+integrations
+docs
+.git
+.env
+*.tsbuildinfo
+CLAUDE.md
+q

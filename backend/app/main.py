@@ -28,6 +28,21 @@ logging.basicConfig(
 logging.getLogger("alembic.runtime.plugins").setLevel(logging.WARNING)
 logger = logging.getLogger("replate")
 
+if os.getenv("SENTRY_DSN", "").strip():
+    # Optional error tracking: enabled only when SENTRY_DSN is set. No request bodies or PII are sent.
+    try:
+        import sentry_sdk
+
+        sentry_sdk.init(
+            dsn=os.environ["SENTRY_DSN"].strip(),
+            environment=settings.env,
+            send_default_pii=False,
+            traces_sample_rate=float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0")),
+        )
+        logger.info("Sentry error tracking enabled")
+    except ImportError:
+        logger.warning("SENTRY_DSN is set but sentry-sdk is not installed; error tracking disabled.")
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):

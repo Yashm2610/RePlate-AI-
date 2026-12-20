@@ -64,3 +64,6 @@ celerybeat-schedule*
 
 # Local photo uploads (STORAGE_BACKEND=local)
 backend/uploads/
+
+# Compose secrets
+deploy/compose.env

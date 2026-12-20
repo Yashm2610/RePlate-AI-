@@ -10,7 +10,8 @@ import sys
 os.environ.update(
     {
         "ENV": "test",
-        "DATABASE_URL": "sqlite://",
+        # TEST_DATABASE_URL lets CI run the same suite against PostgreSQL.
+        "DATABASE_URL": os.environ.get("TEST_DATABASE_URL", "sqlite://"),
         "JWT_SECRET": "test-secret-that-is-long-enough-for-hs256-signing",
         "DEMO_MODE": "true",
         "SEED_ON_STARTUP": "false",

@@ -1,0 +1,14 @@
+python/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.sqlite3
+*.db
+uploads/
+outbox_mail/
+.pytest_cache/
+tests/
+test_qa.py
+download_git.py
+celerybeat-schedule*
+.env

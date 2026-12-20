@@ -5,14 +5,14 @@ Resume work from **"Next steps"** at the bottom.
 
 ---
 
-## Status snapshot (2026-12-14)
+## Status snapshot (2026-12-20)
 
 | Area | State |
 |---|---|
-| Backend tests | 154 passing (`cd backend && pytest`) |
+| Backend tests | 154 passing on SQLite and PostgreSQL (`cd backend && pytest`) |
 | Frontend type check | passing (`npx tsc -b`) |
 | Branch | `feature/production-backend` (not pushed) |
-| Current phase | Phase 6 — background jobs (next) |
+| Current phase | Phase 12 — Kubernetes manifests (next) |
 
 ---
 
@@ -232,6 +232,29 @@ analytics renders real counts, tooltip reads "Dec 20 · Posted 11 · Delivered 2
 table view 30 rows; donor quick-fill filled food/category/temperature/qty/unit/address/deadline
 with evidence chips; zero console errors.
 
+### Phase 11 — DevOps (2026-12-20)
+- `backend/Dockerfile` (python:3.11-slim, non-root uid 10001, `/health` healthcheck, uvicorn with
+  proxy headers); root `Dockerfile` builds the SPA (`VITE_API_URL` build arg) and serves it from
+  nginx (`deploy/nginx.conf`: SPA fallback, `nosniff`/`DENY`/referrer headers, immutable assets).
+- `docker-compose.yml`: postgres 16, redis 7 (neither publishes a port), SeaweedFS S3 + one-shot
+  bucket init (`backend/scripts/init_bucket.py`; anonymous users may only read objects), api,
+  worker, beat, web, and n8n under the `automation` profile. Published ports bind to 127.0.0.1 and
+  are configurable; required secrets use `${VAR:?}` so compose refuses to start without them.
+  Template: `deploy/compose.env.example` (the real `deploy/compose.env` is git-ignored).
+- Optional Sentry (`SENTRY_DSN`, `send_default_pii=False`); `TEST_DATABASE_URL` lets the suite run on PostgreSQL.
+- `.github/workflows/ci.yml`: backend tests on SQLite and PostgreSQL (plus alembic up/down/up on
+  Postgres), frontend type-check + build, pip-audit / npm audit, docker image builds + `compose config`.
+
+**Verified:** full stack built and started from the compose file (scratch ports/env):
+api/postgres/redis healthy, `/health` → database ok, redis ok; **first run on real PostgreSQL** —
+all 7 migrations applied, seed loaded; worker + beat executing schedules; photo upload via API
+stored in SeaweedFS (public GET 200, immutable cache, PNG text metadata stripped, anonymous listing
+403). Found and fixed: nginx dropped the security headers because `add_header` in a `location`
+replaces inherited ones — now repeated per location and checked on `/`, deep routes and assets.
+Redis restarted mid-run: the worker reconnected on its own in ~6 s. Browser E2E
+(`e2e/rescue-flow.mjs`) passed against the containers. pytest 154 passed on SQLite **and** on
+PostgreSQL 16. Test stack and volumes removed afterwards.
+
 ---
 
 ## Phased plan for the master brief
@@ -250,7 +273,7 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 | 8 | Images | ✅ done — S3-compatible/Cloudinary storage adapter, upload endpoint, type/size validation, cleanup | Provider + credentials |
 | 9 | AI services | ✅ done (rule-based, no LLM per owner decision) — NL donation assistant (LLM, configurable, schema-validated, rule fallback); demand forecasting (only with sufficient history, reports metrics); anomaly detection (duplicate/unrealistic rules first) | LLM provider + key |
 | 10 | Admin analytics | ✅ done — city-wise, trends, expired, estimated vs verified impact labels | — |
-| 11 | DevOps | Dockerfiles, compose (api, web, postgres, redis, worker, beat, n8n), GitHub Actions (tests, build, lint, pip-audit/npm audit, docker build), Sentry (optional, env-gated) | — |
+| 11 | DevOps | ✅ done — Dockerfiles, compose (api, web, postgres, redis, worker, beat, n8n), GitHub Actions (tests, build, lint, pip-audit/npm audit, docker build), Sentry (optional, env-gated) | — |
 | 12 | Kubernetes (optional) | manifests: deployments, services, configmap, secret template, probes, limits, ingress | — |
 | 13 | Frontend tests & E2E | Vitest + Testing Library; integration flow donor→NGO→delivery | — |
 
@@ -268,7 +291,6 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 - Rate limits are per process unless `REDIS_URL` is set.
 - Email delivery needs SMTP settings; without them links go to the console/file mailer.
 - No automated frontend tests yet (Phase 13); the CDP run above was manual/scripted outside the repo.
-- Not yet exercised against a live PostgreSQL instance (Phase 11 compose will do this).
 
 ## Owner decisions (2026-12-14)
 - Lifecycle: **rename via migration** (collected→picked_up, completed→delivered, add matched/rejected), old names kept as API aliases.
@@ -278,4 +300,6 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 - Pace: commit each phase, continue phase by phase.
 
 ## Next steps
-1. Phase 11 (DevOps): Dockerfiles, compose (api, web, postgres, redis, worker, beat, n8n, seaweedfs), GitHub Actions CI.
+1. Phase 12: Kubernetes manifests (optional deployment target).
+2. Phase 13: frontend unit tests (Vitest) and the browser E2E in the repo.
+3. Owner input still needed: payment flows (who pays whom, which provider) before anything is built.

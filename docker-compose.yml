@@ -1,0 +1,139 @@
+# Full local stack: web, API, worker, beat, PostgreSQL, Redis, S3-compatible storage, n8n.
+#
+#   cp deploy/compose.env.example deploy/compose.env   # then set real secrets
+#   docker compose --env-file deploy/compose.env up --build
+#
+# Only the browser-facing services publish ports, and only on 127.0.0.1.
+# PostgreSQL and Redis are reachable from the other containers only.
+
+x-backend: &backend
+  build: ./backend
+  image: replate-api:local
+  restart: unless-stopped
+  environment: &backend-env
+    ENV: ${ENV:-development}
+    DATABASE_URL: postgresql://replate:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/replate
+    REDIS_URL: redis://redis:6379/0
+    JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (32+ chars)}
+    CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+    FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
+    API_PUBLIC_URL: ${API_PUBLIC_URL:-http://localhost:8000}
+    DEMO_MODE: ${DEMO_MODE:-true}
+    SEED_ON_STARTUP: ${SEED_ON_STARTUP:-true}
+    MAIL_BACKEND: ${MAIL_BACKEND:-console}
+    STORAGE_BACKEND: s3
+    S3_ENDPOINT_URL: http://s3:8333
+    S3_BUCKET: ${S3_BUCKET:-replate-images}
+    S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID}
+    S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY}
+    S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-http://localhost:8333/replate-images}
+    WEBHOOK_URLS: ${WEBHOOK_URLS:-}
+    WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
+    SENTRY_DSN: ${SENTRY_DSN:-}
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: replate
+      POSTGRES_USER: replate
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U replate -d replate"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  s3:
+    image: chrislusf/seaweedfs:latest
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/deploy/seaweedfs-entrypoint.sh"]
+    environment:
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY}
+      S3_BUCKET: ${S3_BUCKET:-replate-images}
+    volumes:
+      - s3data:/data
+      - ./deploy/seaweedfs-entrypoint.sh:/deploy/seaweedfs-entrypoint.sh:ro
+    ports: ["127.0.0.1:${S3_PORT:-8333}:8333"]   # browsers load donation photos from here
+
+  s3-init:
+    <<: *backend
+    restart: "no"
+    command: ["python", "scripts/init_bucket.py"]
+    depends_on:
+      s3: { condition: service_started }
+
+  api:
+    <<: *backend
+    ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      s3-init: { condition: service_completed_successfully }
+
+  worker:
+    <<: *backend
+    command: ["celery", "-A", "app.worker", "worker", "--loglevel=info", "--concurrency=2"]
+    environment:
+      <<: *backend-env
+      AUTO_MIGRATE: "false"
+      SEED_ON_STARTUP: "false"
+    healthcheck: { disable: true }
+    depends_on:
+      api: { condition: service_healthy }
+
+  beat:
+    <<: *backend
+    command: ["celery", "-A", "app.worker", "beat", "--loglevel=info", "-s", "/tmp/celerybeat-schedule"]
+    environment:
+      <<: *backend-env
+      AUTO_MIGRATE: "false"
+      SEED_ON_STARTUP: "false"
+    healthcheck: { disable: true }
+    depends_on:
+      api: { condition: service_healthy }
+
+  web:
+    build:
+      context: .
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8000/api}
+    image: replate-web:local
+    restart: unless-stopped
+    ports: ["127.0.0.1:${WEB_PORT:-8080}:80"]
+    depends_on: [api]
+
+  n8n:
+    image: n8nio/n8n:latest
+    restart: unless-stopped
+    profiles: ["automation"]   # start with: docker compose --profile automation up
+    environment:
+      REPLATE_WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+    volumes:
+      - n8ndata:/home/node/.n8n
+      - ./integrations/n8n:/import:ro
+    ports: ["127.0.0.1:${N8N_PORT:-5678}:5678"]
+
+volumes:
+  pgdata:
+  redisdata:
+  s3data:
+  n8ndata:
