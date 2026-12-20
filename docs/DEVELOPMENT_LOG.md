@@ -9,7 +9,7 @@ Resume work from **"Next steps"** at the bottom.
 
 | Area | State |
 |---|---|
-| Backend tests | 129 passing (`cd backend && pytest`) |
+| Backend tests | 135 passing (`cd backend && pytest`) |
 | Frontend type check | passing (`npx tsc -b`) |
 | Branch | `feature/production-backend` (not pushed) |
 | Current phase | Phase 6 — background jobs (next) |
@@ -162,6 +162,21 @@ shared one window (blocked with retry-after); Celery worker + beat on a scratch 
 schedules, sent exactly one reminder for a claim due in 30 min, email consumer cursor reached the
 latest outbox id.
 
+### Phase 7 — n8n / signed webhooks (2026-12-20)
+- `services/webhooks.py`: `webhooks` outbox consumer → `webhook_deliveries` (migration 0006,
+  unique per event × URL, so replays never duplicate) → POST with `X-RePlate-Event-Id` and
+  `X-RePlate-Signature: t=…,v1=HMAC-SHA256(secret, "t.body")`; exponential backoff, `failed`
+  after `WEBHOOK_MAX_ATTEMPTS`. Only `WEBHOOK_TOPICS` (default `donation.changed`) are sent.
+  Config validated at startup (secret ≥16 chars, http(s), https-only in production). Stdlib HTTP,
+  no new dependency. Celery task `replate.webhooks` every 15 s.
+- `GET /api/admin/webhooks/deliveries` for admins.
+- `integrations/n8n/`: importable workflow that verifies the signature (constant time, 5-min
+  replay window) before running anything, plus README.
+
+**Verified:** pytest 135 passed (6 new, incl. a real local HTTP receiver verifying the signature).
+Real n8n container: workflow imported + published; RePlate delivery → 200, forged and
+wrong-secret signatures → 401.
+
 ---
 
 ## Phased plan for the master brief
@@ -176,7 +191,7 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 | 4 | Lifecycle v2 | ✅ done — add MATCHED, REJECTED, rename PICKED_UP/DELIVERED (migration maps collected→picked_up, completed→delivered; API aliases kept), NGO reject, delivery confirmation, food-safety records, preparation time | Confirm status renames |
 | 5 | Notifications | ✅ done (email notifications deferred) — `notifications` table + in-app API, idempotent outbox (unique event key), email via provider; WebSocket push with polling fallback | — |
 | 6 | Background jobs | ✅ done — Redis + Celery worker/beat consuming the outbox: expiry checks, reminders, analytics; core transactions stay synchronous | — |
-| 7 | n8n | signed (HMAC) outbound webhooks from the outbox, retry/dedupe, docker-compose n8n, documented workflow JSON exports | — |
+| 7 | n8n | ✅ done — signed (HMAC) outbound webhooks from the outbox, retry/dedupe, docker-compose n8n, documented workflow JSON exports | — |
 | 8 | Images | S3-compatible/Cloudinary storage adapter, upload endpoint, type/size validation, cleanup | Provider + credentials |
 | 9 | AI services | NL donation assistant (LLM, configurable, schema-validated, rule fallback); demand forecasting (only with sufficient history, reports metrics); anomaly detection (duplicate/unrealistic rules first) | LLM provider + key |
 | 10 | Admin analytics | city-wise, trends, expired, estimated vs verified impact labels | — |
@@ -208,4 +223,4 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 - Pace: commit each phase, continue phase by phase.
 
 ## Next steps
-1. Phase 7 (n8n): signed outbound webhooks from the outbox with retry/dedupe; compose service; workflow export.
+1. Phase 8 (images): S3-compatible storage adapter (MinIO locally), upload endpoint with type/size validation, cleanup.

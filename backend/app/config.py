@@ -70,6 +70,10 @@ class Settings:
     mail_file_dir: str = ""
     realtime_enabled: bool = True
     redis_url: str = ""
+    webhook_urls: tuple = ()
+    webhook_secret: str = field(default="", repr=False)
+    webhook_topics: tuple = ("donation.changed",)
+    webhook_max_attempts: int = 8
     celery_broker_url: str = ""
     reminder_minutes_before_deadline: int = 60
     notification_emails: bool = False
@@ -135,6 +139,10 @@ def load_settings() -> Settings:
         mail_from=os.getenv("MAIL_FROM", "RePlate AI <no-reply@replate.local>").strip(),
         realtime_enabled=_bool("REALTIME_ENABLED", True),
         redis_url=os.getenv("REDIS_URL", "").strip(),
+        webhook_urls=tuple(u.strip() for u in os.getenv("WEBHOOK_URLS", "").split(",") if u.strip()),
+        webhook_secret=os.getenv("WEBHOOK_SECRET", ""),
+        webhook_topics=tuple(t.strip() for t in os.getenv("WEBHOOK_TOPICS", "donation.changed").split(",") if t.strip()),
+        webhook_max_attempts=_int("WEBHOOK_MAX_ATTEMPTS", 8),
         celery_broker_url=(os.getenv("CELERY_BROKER_URL", "").strip() or os.getenv("REDIS_URL", "").strip()),
         reminder_minutes_before_deadline=_int("REMINDER_MINUTES_BEFORE_DEADLINE", 60),
         notification_emails=_bool("NOTIFICATION_EMAILS", False),
@@ -158,3 +166,11 @@ if settings.mail_backend not in {"console", "file", "smtp", "memory"}:
     raise RuntimeError("MAIL_BACKEND must be one of: console, file, smtp, memory.")
 if settings.mail_backend == "smtp" and not settings.smtp_host:
     raise RuntimeError("MAIL_BACKEND=smtp requires SMTP_HOST.")
+if settings.webhook_urls:
+    if len(settings.webhook_secret) < 16:
+        raise RuntimeError("WEBHOOK_URLS requires WEBHOOK_SECRET (at least 16 characters) to sign deliveries.")
+    for _url in settings.webhook_urls:
+        if not _url.startswith(("https://", "http://")):
+            raise RuntimeError(f"WEBHOOK_URLS entries must be http(s) URLs: {_url!r}")
+        if settings.is_production and _url.startswith("http://"):
+            raise RuntimeError("Webhooks must use https:// in production.")

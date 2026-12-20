@@ -1,4 +1,7 @@
-from fastapi import APIRouter, Depends
+from typing import Literal, Optional
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -30,3 +33,25 @@ def set_verification(ngo_id: str, data: NGOVerificationUpdate, db: Session = Dep
 def run_expiry(db: Session = Depends(get_db), user: User = Depends(admin_only)):
     ids = expire_overdue_donations(db, actor=user)
     return {"expired_count": len(ids), "donation_ids": ids}
+
+
+@router.get("/webhooks/deliveries", summary="Recent outbound webhook deliveries (n8n)")
+def list_webhook_deliveries(
+    status: Optional[Literal["pending", "sent", "failed"]] = None,
+    limit: int = Query(50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    _: User = Depends(admin_only),
+):
+    from ..models.models import WebhookDelivery
+
+    stmt = select(WebhookDelivery).order_by(WebhookDelivery.id.desc()).limit(limit)
+    if status:
+        stmt = stmt.where(WebhookDelivery.status == status)
+    return [
+        {
+            "id": d.id, "event_id": d.event_id, "topic": d.topic, "url": d.url, "status": d.status,
+            "attempts": d.attempts, "last_status_code": d.last_status_code, "last_error": d.last_error,
+            "next_attempt_at": d.next_attempt_at, "created_at": d.created_at, "sent_at": d.sent_at,
+        }
+        for d in db.execute(stmt).scalars()
+    ]

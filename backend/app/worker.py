@@ -37,6 +37,7 @@ celery_app.conf.update(
         "expire-overdue-donations": {"task": "replate.expire_overdue", "schedule": 60.0},
         "pickup-reminders": {"task": "replate.pickup_reminders", "schedule": 60.0},
         "notification-emails": {"task": "replate.notification_emails", "schedule": 15.0},
+        "webhooks": {"task": "replate.webhooks", "schedule": 15.0},
     },
 )
 
@@ -57,3 +58,13 @@ def pickup_reminders() -> int:
 def notification_emails() -> int:
     with SessionLocal() as db:
         return jobs.deliver_notification_emails(db)
+
+
+@celery_app.task(name="replate.webhooks")
+def webhooks() -> dict:
+    from app.services import webhooks as wh
+
+    with SessionLocal() as db:
+        queued = wh.enqueue_new_events(db)
+        result = wh.deliver_due(db)
+        return {"queued": queued, **result}
