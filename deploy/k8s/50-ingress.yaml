@@ -1,0 +1,25 @@
+# Assumes ingress-nginx and cert-manager. WebSockets (/api/ws) need the long timeouts below.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: replate
+  namespace: replate
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-body-size: "6m"   # 5 MB photo uploads
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [replate.example.org, api.replate.example.org]
+      secretName: replate-tls
+  rules:
+    - host: replate.example.org
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: replate-web, port: { name: http } } } }
+    - host: api.replate.example.org
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: replate-api, port: { name: http } } } }

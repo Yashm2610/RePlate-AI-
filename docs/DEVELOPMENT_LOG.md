@@ -12,7 +12,7 @@ Resume work from **"Next steps"** at the bottom.
 | Backend tests | 154 passing on SQLite and PostgreSQL (`cd backend && pytest`) |
 | Frontend type check | passing (`npx tsc -b`) |
 | Branch | `feature/production-backend` (not pushed) |
-| Current phase | Phase 12 — Kubernetes manifests (next) |
+| Current phase | Phase 13 — frontend tests & E2E (next) |
 
 ---
 
@@ -255,6 +255,19 @@ Redis restarted mid-run: the worker reconnected on its own in ~6 s. Browser E2E
 (`e2e/rescue-flow.mjs`) passed against the containers. pytest 154 passed on SQLite **and** on
 PostgreSQL 16. Test stack and volumes removed afterwards.
 
+### Phase 12 — Kubernetes manifests (2026-12-20, optional target)
+- `deploy/k8s/`: namespace, ConfigMap, Secret **template only** (`02-secret.example.yaml`, real
+  values never committed), migration Job, api Deployment+Service (2 replicas, readiness/liveness on
+  `/health`, resource limits, non-root, read-only root FS), Celery worker and a single-replica beat
+  (`Recreate` strategy so two schedulers never run), web Deployment+Service, Ingress (WebSocket
+  timeouts for `/api/ws`, 6 MB body limit for photo uploads). PostgreSQL/Redis/S3 are expected as
+  managed services. `deploy/k8s/README.md` gives the apply order.
+- `.gitattributes`: shell scripts, Dockerfiles and `deploy/` keep LF so container entrypoints work
+  from a Windows checkout.
+
+**Verified:** kubeconform (strict) — 11 resources in 8 files valid. Not applied to a live cluster
+(none available here).
+
 ---
 
 ## Phased plan for the master brief
@@ -274,7 +287,7 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 | 9 | AI services | ✅ done (rule-based, no LLM per owner decision) — NL donation assistant (LLM, configurable, schema-validated, rule fallback); demand forecasting (only with sufficient history, reports metrics); anomaly detection (duplicate/unrealistic rules first) | LLM provider + key |
 | 10 | Admin analytics | ✅ done — city-wise, trends, expired, estimated vs verified impact labels | — |
 | 11 | DevOps | ✅ done — Dockerfiles, compose (api, web, postgres, redis, worker, beat, n8n), GitHub Actions (tests, build, lint, pip-audit/npm audit, docker build), Sentry (optional, env-gated) | — |
-| 12 | Kubernetes (optional) | manifests: deployments, services, configmap, secret template, probes, limits, ingress | — |
+| 12 | Kubernetes (optional) | ✅ done (validated, not cluster-tested) — manifests: deployments, services, configmap, secret template, probes, limits, ingress | — |
 | 13 | Frontend tests & E2E | Vitest + Testing Library; integration flow donor→NGO→delivery | — |
 
 ### Architectural guardrails
@@ -300,6 +313,5 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 - Pace: commit each phase, continue phase by phase.
 
 ## Next steps
-1. Phase 12: Kubernetes manifests (optional deployment target).
-2. Phase 13: frontend unit tests (Vitest) and the browser E2E in the repo.
-3. Owner input still needed: payment flows (who pays whom, which provider) before anything is built.
+1. Phase 13: frontend unit tests (Vitest) and the browser E2E in the repo.
+2. Owner input still needed: payment flows (who pays whom, which provider) before anything is built.
