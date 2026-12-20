@@ -10,9 +10,9 @@ Resume work from **"Next steps"** at the bottom.
 | Area | State |
 |---|---|
 | Backend tests | 154 passing on SQLite and PostgreSQL (`cd backend && pytest`) |
-| Frontend type check | passing (`npx tsc -b`) |
+| Frontend | type check passing (`npx tsc -b`); unit tests `npm test`; browser E2E `npm run e2e` |
 | Branch | `feature/production-backend` (not pushed) |
-| Current phase | Phase 13 — frontend tests & E2E (next) |
+| Current phase | Master brief phases 1–13 done; awaiting owner input (payments) |
 
 ---
 
@@ -268,6 +268,21 @@ PostgreSQL 16. Test stack and volumes removed afterwards.
 **Verified:** kubeconform (strict) — 11 resources in 8 files valid. Not applied to a live cluster
 (none available here).
 
+### Phase 13 — frontend tests & E2E (2026-12-20)
+- Vitest + Testing Library + jsdom (`vitest.config.ts`, `src/test/setup.ts` with no-op WebSocket,
+  `scrollTo` and IntersectionObserver stubs). `npm test` covers utils, the next-step guide, toast
+  de-duplication, QuickFill (evidence chips), PhotoPicker (type refusal, upload, remove) and
+  `useResource` (stale-response handling, live refresh). CI runs `npm test`.
+- `e2e/rescue-flow.mjs` (`npm run e2e`, no extra deps — headless Chrome over DevTools): donor
+  offers a donation → NGO accepts via the API while the donor's page must update **live** →
+  NGO schedules pickup, answers the inspection checklist (Take food disabled until answered),
+  confirms delivery → API status `delivered`, zero console errors. Needs a running seeded stack
+  with `DEMO_MODE=true`; not in CI yet (it needs the compose stack).
+
+**Verified:** `npm test` 9 tests passed; E2E passed against the Phase 11 compose stack (acceptance
+appeared on the donor page in 345 ms). First real run found a script bug (clearing `localStorage`
+on `about:blank`), fixed.
+
 ---
 
 ## Phased plan for the master brief
@@ -288,7 +303,7 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 | 10 | Admin analytics | ✅ done — city-wise, trends, expired, estimated vs verified impact labels | — |
 | 11 | DevOps | ✅ done — Dockerfiles, compose (api, web, postgres, redis, worker, beat, n8n), GitHub Actions (tests, build, lint, pip-audit/npm audit, docker build), Sentry (optional, env-gated) | — |
 | 12 | Kubernetes (optional) | ✅ done (validated, not cluster-tested) — manifests: deployments, services, configmap, secret template, probes, limits, ingress | — |
-| 13 | Frontend tests & E2E | Vitest + Testing Library; integration flow donor→NGO→delivery | — |
+| 13 | Frontend tests & E2E | ✅ done — Vitest + Testing Library; integration flow donor→NGO→delivery | — |
 
 ### Architectural guardrails
 - FastAPI + Postgres are the source of truth; Redis/Celery/n8n are *consumers* of a
@@ -303,7 +318,7 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 - No geocoding: frontend-created donations lack coordinates (matching falls back to donor-reported distance).
 - Rate limits are per process unless `REDIS_URL` is set.
 - Email delivery needs SMTP settings; without them links go to the console/file mailer.
-- No automated frontend tests yet (Phase 13); the CDP run above was manual/scripted outside the repo.
+- Browser E2E is not in CI (needs the compose stack); run `npm run e2e` against a seeded stack.
 
 ## Owner decisions (2026-12-14)
 - Lifecycle: **rename via migration** (collected→picked_up, completed→delivered, add matched/rejected), old names kept as API aliases.
@@ -313,5 +328,4 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 - Pace: commit each phase, continue phase by phase.
 
 ## Next steps
-1. Phase 13: frontend unit tests (Vitest) and the browser E2E in the repo.
-2. Owner input still needed: payment flows (who pays whom, which provider) before anything is built.
+1. Owner input still needed: payment flows (who pays whom, which provider) before anything is built.
