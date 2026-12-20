@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ClipboardList,
   LayoutDashboard,
+  LineChart,
   Leaf,
   LogOut,
   Menu,
@@ -44,6 +45,7 @@ const NAV: Record<UserRole, NavItem[]> = {
     { to: '/app', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
     { to: '/app/donations', label: 'Donations', icon: <ClipboardList className="h-4 w-4" /> },
     { to: '/app/ngos', label: 'NGOs', icon: <Building2 className="h-4 w-4" /> },
+    { to: '/app/analytics', label: 'Analytics', icon: <LineChart className="h-4 w-4" /> },
     { to: '/app/impact', label: 'Platform impact', icon: <BarChart3 className="h-4 w-4" /> }
   ]
 };

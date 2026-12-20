@@ -55,3 +55,10 @@ def list_webhook_deliveries(
         }
         for d in db.execute(stmt).scalars()
     ]
+
+
+@router.get("/analytics", summary="Platform analytics for a time window (admin)")
+def analytics(days: int = Query(30, ge=7, le=365), db: Session = Depends(get_db), _: User = Depends(admin_only)):
+    from ..services.analytics import admin_analytics
+
+    return admin_analytics(db, days=days)

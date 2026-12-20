@@ -9,7 +9,7 @@ Resume work from **"Next steps"** at the bottom.
 
 | Area | State |
 |---|---|
-| Backend tests | 152 passing (`cd backend && pytest`) |
+| Backend tests | 154 passing (`cd backend && pytest`) |
 | Frontend type check | passing (`npx tsc -b`) |
 | Branch | `feature/production-backend` (not pushed) |
 | Current phase | Phase 6 — background jobs (next) |
@@ -214,6 +214,24 @@ No language model (owner decision). Every output says `source: rules|statistics`
 **Verified:** pytest 152 passed (7 new: extraction with evidence, labelled defaults, window warning,
 roles, forecast refusal, weekday pattern with MAE 0 on synthetic data, anomaly rules); tsc OK.
 
+### Phase 10 — admin analytics (2026-12-20)
+- `GET /api/admin/analytics?days=7..365`: totals by outcome, success rate, median minutes to accept
+  and accept→delivered (from status events, with sample sizes), daily series (posted by listing
+  day, delivered/failed by outcome day), breakdowns by category and pickup area. Impact split into
+  **delivered** (rescue records), **reported recipients** (only NGO-typed numbers, with coverage
+  "n of m deliveries") and **pipeline estimate** (open donations, labelled not rescued).
+- `/app/analytics` (admin nav): window switcher, stat tiles, SVG trend chart (crosshair tooltip,
+  table view), stacked outcome bars per category/area with hover values, impact cards with their
+  basis, forecast card (shows the "not enough history" message instead of a guess) and anomaly
+  flags linking to donations. Colours: validated categorical slots (blue/aqua/orange pass the CVD
+  and normal-vision checks); every value is also printed and a table view exists because orange
+  and aqua are under 3:1 contrast.
+
+**Verified:** pytest 154 passed (2 new); tsc OK; headless Chrome against a seeded scratch DB:
+analytics renders real counts, tooltip reads "Dec 20 · Posted 11 · Delivered 2 · Expired or refused 0",
+table view 30 rows; donor quick-fill filled food/category/temperature/qty/unit/address/deadline
+with evidence chips; zero console errors.
+
 ---
 
 ## Phased plan for the master brief
@@ -231,7 +249,7 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 | 7 | n8n | ✅ done — signed (HMAC) outbound webhooks from the outbox, retry/dedupe, docker-compose n8n, documented workflow JSON exports | — |
 | 8 | Images | ✅ done — S3-compatible/Cloudinary storage adapter, upload endpoint, type/size validation, cleanup | Provider + credentials |
 | 9 | AI services | ✅ done (rule-based, no LLM per owner decision) — NL donation assistant (LLM, configurable, schema-validated, rule fallback); demand forecasting (only with sufficient history, reports metrics); anomaly detection (duplicate/unrealistic rules first) | LLM provider + key |
-| 10 | Admin analytics | city-wise, trends, expired, estimated vs verified impact labels | — |
+| 10 | Admin analytics | ✅ done — city-wise, trends, expired, estimated vs verified impact labels | — |
 | 11 | DevOps | Dockerfiles, compose (api, web, postgres, redis, worker, beat, n8n), GitHub Actions (tests, build, lint, pip-audit/npm audit, docker build), Sentry (optional, env-gated) | — |
 | 12 | Kubernetes (optional) | manifests: deployments, services, configmap, secret template, probes, limits, ingress | — |
 | 13 | Frontend tests & E2E | Vitest + Testing Library; integration flow donor→NGO→delivery | — |
@@ -260,4 +278,4 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 - Pace: commit each phase, continue phase by phase.
 
 ## Next steps
-1. Phase 10 (admin analytics): city/area breakdown, trends, expired/rejected, estimated vs verified impact; admin UI for forecast and anomaly flags.
+1. Phase 11 (DevOps): Dockerfiles, compose (api, web, postgres, redis, worker, beat, n8n, seaweedfs), GitHub Actions CI.

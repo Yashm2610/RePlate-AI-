@@ -309,6 +309,30 @@ export interface ParsedDonation {
   warnings: string[];
 }
 
+export interface AnalyticsRow { name: string; posted: number; delivered: number; failed: number; cancelled: number; open: number }
+export interface AdminAnalytics {
+  window: { days: number; start: string; end: string };
+  totals: { posted: number; delivered: number; expired: number; rejected: number; cancelled: number; open: number; success_rate: number | null };
+  timing: { median_minutes_to_accept: number | null; median_minutes_accept_to_delivered: number | null; samples: { accepted: number; delivered: number } };
+  impact: {
+    delivered: { rescues: number; food_kg: number; meals: number; co2e_kg: number; basis: string };
+    reported_recipients: { people: number; deliveries_reporting: number; deliveries_total: number; basis: string };
+    pipeline_estimate: { meals: number; basis: string };
+  };
+  daily: { date: string; posted: number; delivered: number; failed: number }[];
+  by_category: AnalyticsRow[];
+  by_area: AnalyticsRow[];
+}
+export interface ForecastResult {
+  status: 'ok' | 'insufficient_data';
+  message?: string;
+  days_of_history: number;
+  donations_in_history?: number;
+  backtest?: { days: number; mean_absolute_error: number | null };
+  forecast?: { date: string; expected_donations: number | null }[];
+}
+export interface AnomalyFlag { donation_id: string; food_name: string; status: string; rule: string; detail: string }
+
 export const api = {
   baseUrl: API_BASE_URL,
 
@@ -316,6 +340,9 @@ export const api = {
     request<{ items: AppNotification[]; unread_count: number }>(`/notifications${qs({ unread_only: unreadOnly ? 'true' : undefined, limit: 30 })}`),
   markNotificationRead: (id: string) =>
     request<AppNotification>(`/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' }, 'Could not update notification'),
+  adminAnalytics: (days: number) => request<AdminAnalytics>(`/admin/analytics?days=${days}`),
+  forecast: () => request<ForecastResult>('/ai/forecast'),
+  anomalies: () => request<{ flags: AnomalyFlag[] }>('/ai/anomalies'),
   parseDonation: (text: string) =>
     request<ParsedDonation>('/ai/parse-donation', { method: 'POST', body: JSON.stringify({ text }) }, 'Could not read that'),
   uploadImage: (file: File) => {

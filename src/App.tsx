@@ -12,6 +12,7 @@ import { ForgotPasswordPage, RegisterPage, ResetPasswordPage, SignInPage, Verify
 import { DonorDashboard } from './pages/DonorDashboard';
 import { NgoProfilePage, NgoQueuePage, NgoRescuesPage } from './pages/NgoPages';
 import { AdminDonationsPage, AdminNgosPage, AdminOverviewPage } from './pages/AdminPages';
+import { AnalyticsPage } from './pages/AnalyticsPage';
 import { DonationDetailPage } from './pages/DonationDetailPage';
 import { ImpactPage } from './pages/ImpactPage';
 import { AccountPage } from './pages/AccountPage';
@@ -27,6 +28,7 @@ const APP_ROUTES: { pattern: string; roles: UserRole[]; render: (params: Record<
   { pattern: '/app/donations/:id', roles: ['donor', 'ngo', 'admin'], render: (p) => <DonationDetailPage key={p.id} id={p.id} /> },
   { pattern: '/app/donations', roles: ['admin'], render: () => <AdminDonationsPage /> },
   { pattern: '/app/ngos', roles: ['admin'], render: () => <AdminNgosPage /> },
+  { pattern: '/app/analytics', roles: ['admin'], render: () => <AnalyticsPage /> },
   { pattern: '/app/rescues', roles: ['ngo'], render: () => <NgoRescuesPage /> },
   { pattern: '/app/ngo', roles: ['ngo'], render: () => <NgoProfilePage /> },
   { pattern: '/app/impact', roles: ['donor', 'ngo', 'admin'], render: () => <ImpactPage /> },
