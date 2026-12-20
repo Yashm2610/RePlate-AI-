@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: replate-worker
+  namespace: replate
+  labels: { app: replate-worker }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: replate-worker } }
+  template:
+    metadata:
+      labels: { app: replate-worker }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: worker
+          image: ghcr.io/OWNER/replate-api:TAG
+          command: ["celery", "-A", "app.worker", "worker", "--loglevel=info", "--concurrency=2"]
+          envFrom:
+            - configMapRef: { name: replate-config }
+            - secretRef: { name: replate-secrets }
+          livenessProbe:
+            exec: { command: ["sh", "-c", "celery -A app.worker inspect ping -d celery@$HOSTNAME --timeout 10"] }
+            initialDelaySeconds: 30
+            periodSeconds: 60
+            timeoutSeconds: 20
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { cpu: 500m, memory: 384Mi }
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } }
+---
+# Exactly one beat scheduler: replicas 1 + Recreate so two never run during a rollout.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: replate-beat
+  namespace: replate
+  labels: { app: replate-beat }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: replate-beat } }
+  template:
+    metadata:
+      labels: { app: replate-beat }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: beat
+          image: ghcr.io/OWNER/replate-api:TAG
+          command: ["celery", "-A", "app.worker", "beat", "--loglevel=info", "-s", "/tmp/celerybeat-schedule"]
+          envFrom:
+            - configMapRef: { name: replate-config }
+            - secretRef: { name: replate-secrets }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 250m, memory: 256Mi }
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+      volumes: [{ name: tmp, emptyDir: {} }]

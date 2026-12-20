@@ -1,4 +1,4 @@
-import { FoodCategory, UrgencyLevel, FoodDonation } from '../types';
+import type { FoodCategory, TemperatureRequirement } from '../types';
 
 export interface FoodSafetyCheckResult {
   hasSufficientSafetyInfo: boolean;
@@ -16,7 +16,7 @@ export interface FoodSafetyCheckResult {
 export function checkFoodSafety(
   category: FoodCategory,
   storageDetails: string,
-  temperatureRequirement: 'ambient' | 'chilled' | 'frozen' | 'hot-holding'
+  temperatureRequirement: TemperatureRequirement
 ): FoodSafetyCheckResult {
   const warnings: string[] = [];
   const handlingConsiderations: string[] = [];

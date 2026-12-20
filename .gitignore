@@ -55,3 +55,15 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
+
+# Development mail captured by MAIL_BACKEND=file
+backend/outbox_mail/
+
+# Celery beat local schedule
+celerybeat-schedule*
+
+# Local photo uploads (STORAGE_BACKEND=local)
+backend/uploads/
+
+# Compose secrets
+deploy/compose.env

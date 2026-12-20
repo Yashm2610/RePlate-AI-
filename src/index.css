@@ -2,45 +2,65 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * RePlate design tokens
+ * - Surfaces: paper (#faf9f6) page, white cards, warm-100 insets.
+ * - Ink: forest-950 text, warm-700 secondary text (>= 4.5:1 on white and paper).
+ * - Brand: forest-700 primary actions, forest-50/100 tints.
+ * - Signal colours are reserved for meaning: red = critical/expired, amber = high
+ *   urgency/pending, sky = in progress, emerald = completed/verified.
+ * - Radius: 8px controls, 12px cards. Shadows are used for elevation only.
+ */
 @layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
   body {
-    background-color: #faf9f6;
-    color: #1b332b;
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    @apply bg-paper text-forest-950 font-sans antialiased;
   }
-
-  h1, h2, h3, h4, h5, h6 {
-    font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
-    letter-spacing: -0.02em;
+  h1, h2, h3, h4 {
+    @apply font-display text-forest-950;
+    letter-spacing: -0.015em;
   }
-}
-
-/* Custom scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: #f5f3ee;
-}
-::-webkit-scrollbar-thumb {
-  background: #dad3c5;
-  border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #9cc3b1;
-}
-
-.badge-pulse {
-  animation: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
-@keyframes pulse-ring {
-  0%, 100% {
-    opacity: 1;
+  :focus-visible {
+    @apply outline-none ring-2 ring-forest-600 ring-offset-2 ring-offset-paper;
   }
-  50% {
-    opacity: 0.5;
+  ::selection {
+    @apply bg-forest-100 text-forest-900;
   }
 }
 
+@layer components {
+  .card {
+    @apply rounded-xl border border-warm-200 bg-white shadow-card;
+  }
+  .field-input {
+    @apply block w-full rounded-lg border border-warm-300 bg-white px-3 py-2 text-sm text-forest-950
+      placeholder:text-warm-500 transition-colors
+      hover:border-warm-400 focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/20
+      disabled:cursor-not-allowed disabled:bg-warm-100 disabled:text-warm-600;
+  }
+  .field-input[aria-invalid='true'] {
+    @apply border-red-500 focus:border-red-600 focus:ring-red-600/20;
+  }
+  .skeleton {
+    @apply animate-pulse rounded-md bg-warm-200/70;
+  }
+}
+
+/* Thin, unobtrusive scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #dad3c5 transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

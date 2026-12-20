@@ -1,51 +1,80 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { RescueStatus } from '../types';
+import type { RescueStatus, TemperatureRequirement, UrgencyLevel } from '../types';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export function formatTimeLeft(isoDeadline: string): { text: string; isPast: boolean; minutes: number } {
-  const diffMs = new Date(isoDeadline).getTime() - Date.now();
-  if (diffMs <= 0) return { text: 'Expired', isPast: true, minutes: 0 };
-  
-  const totalMinutes = Math.floor(diffMs / (60 * 1000));
-  const hours = Math.floor(totalMinutes / 60);
-  const mins = totalMinutes % 60;
-  
-  if (hours === 0) {
-    return { text: `${mins}m left`, isPast: false, minutes: totalMinutes };
-  }
-  return { text: `${hours}h ${mins}m left`, isPast: false, minutes: totalMinutes };
+const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+
+/** "in 2h 15m", "35m left", "expired 3h ago". Uses the server deadline, never a guess. */
+export function formatTimeLeft(isoDeadline: string, now = Date.now()): { text: string; isPast: boolean; minutes: number } {
+  const minutes = Math.round((new Date(isoDeadline).getTime() - now) / 60_000);
+  const abs = Math.abs(minutes);
+  const h = Math.floor(abs / 60);
+  const m = abs % 60;
+  const span = h >= 48 ? `${Math.round(h / 24)}d` : h > 0 ? `${h}h ${m}m` : `${m}m`;
+  if (minutes < 0) return { text: `Deadline passed ${span} ago`, isPast: true, minutes };
+  return { text: `${span} left`, isPast: false, minutes };
 }
 
-export function getUrgencyBadgeColor(urgency: 'low' | 'medium' | 'high' | 'critical') {
-  switch (urgency) {
-    case 'critical':
-      return 'bg-amber-100 text-amber-900 border-amber-300 ring-1 ring-amber-400/30';
-    case 'high':
-      return 'bg-orange-50 text-orange-800 border-orange-200';
-    case 'medium':
-      return 'bg-emerald-50 text-emerald-800 border-emerald-200';
-    case 'low':
-      return 'bg-warm-100 text-forest-800 border-warm-200';
-  }
+export function formatRelative(iso: string, now = Date.now()): string {
+  const diffMin = Math.round((new Date(iso).getTime() - now) / 60_000);
+  if (Math.abs(diffMin) < 60) return rtf.format(diffMin, 'minute');
+  const diffH = Math.round(diffMin / 60);
+  if (Math.abs(diffH) < 48) return rtf.format(diffH, 'hour');
+  return rtf.format(Math.round(diffH / 24), 'day');
 }
 
-export function getStatusBadge(status: RescueStatus | string) {
-  switch (status) {
-    case 'available':
-      return { label: 'Available', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
-    case 'accepted':
-      return { label: 'Accepted', color: 'bg-blue-50 text-blue-700 border-blue-200' };
-    case 'pickup_scheduled':
-      return { label: 'Pickup Scheduled', color: 'bg-amber-50 text-amber-800 border-amber-200' };
-    case 'collected':
-      return { label: 'Collected', color: 'bg-purple-50 text-purple-700 border-purple-200' };
-    case 'completed':
-      return { label: 'Completed', color: 'bg-forest-100 text-forest-800 border-forest-300' };
-    default:
-      return { label: status.replace('_', ' '), color: 'bg-gray-100 text-gray-700 border-gray-200' };
-  }
+export function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
+
+export function formatNumber(n: number, maxFractionDigits = 0): string {
+  return n.toLocaleString(undefined, { maximumFractionDigits: maxFractionDigits });
+}
+
+/** Value for <input type="datetime-local"> in the user's local time zone. */
+export function toLocalInputValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** Local datetime-local value -> UTC ISO string with offset, as the API expects. */
+export function localInputToIso(value: string): string {
+  return new Date(value).toISOString();
+}
+
+export const STATUS_META: Record<RescueStatus, { label: string; tone: Tone; description: string }> = {
+  available: { label: 'Available', tone: 'brand', description: 'Waiting for an NGO to accept' },
+  matched: { label: 'Offered', tone: 'brand', description: 'Offered to one NGO, waiting for its answer' },
+  accepted: { label: 'Accepted', tone: 'info', description: 'An NGO has claimed this donation' },
+  pickup_scheduled: { label: 'Pickup scheduled', tone: 'info', description: 'Collection time confirmed' },
+  picked_up: { label: 'Picked up', tone: 'info', description: 'Inspected and picked up, on the way to people in need' },
+  delivered: { label: 'Delivered', tone: 'success', description: 'Delivered to people in need and recorded' },
+  rejected: { label: 'Rejected', tone: 'danger', description: 'Refused at pickup after a failed inspection' },
+  cancelled: { label: 'Cancelled', tone: 'neutral', description: 'Withdrawn by the donor or an admin' },
+  expired: { label: 'Expired', tone: 'danger', description: 'Pickup deadline passed before collection' }
+};
+
+export const URGENCY_META: Record<UrgencyLevel, { label: string; tone: Tone }> = {
+  critical: { label: 'Critical', tone: 'danger' },
+  high: { label: 'High', tone: 'warning' },
+  medium: { label: 'Medium', tone: 'info' },
+  low: { label: 'Low', tone: 'neutral' }
+};
+
+export const TEMPERATURE_LABEL: Record<TemperatureRequirement, string> = {
+  ambient: 'Room temperature',
+  chilled: 'Chilled (0–5 °C)',
+  frozen: 'Frozen (≤ −18 °C)',
+  'hot-holding': 'Hot-held'
+};
+
+export type Tone = 'neutral' | 'brand' | 'info' | 'success' | 'warning' | 'danger';
+
+export const WORKFLOW: RescueStatus[] = ['available', 'accepted', 'pickup_scheduled', 'picked_up', 'delivered'];
+/** Statuses where the donation is still open or in progress (cancellable by its donor). */
+export const ACTIVE_STATUSES: RescueStatus[] = ['available', 'matched', 'accepted', 'pickup_scheduled'];
+export const isTerminal = (s: RescueStatus) => ['delivered', 'rejected', 'cancelled', 'expired'].includes(s);

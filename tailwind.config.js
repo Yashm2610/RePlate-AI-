@@ -7,6 +7,7 @@ export default {
   theme: {
     extend: {
       colors: {
+        paper: '#faf9f6',
         forest: {
           50: '#f2f7f4',
           100: '#e1ede6',
@@ -47,9 +48,13 @@ export default {
         display: ['Outfit', 'Plus Jakarta Sans', 'sans-serif']
       },
       boxShadow: {
-        'soft': '0 2px 10px -2px rgba(14, 29, 24, 0.05), 0 10px 20px -5px rgba(14, 29, 24, 0.04)',
-        'premium': '0 4px 20px -2px rgba(14, 29, 24, 0.08), 0 12px 32px -4px rgba(14, 29, 24, 0.06)',
-        'elevated': '0 20px 40px -15px rgba(14, 29, 24, 0.12)'
+        card: '0 1px 2px rgba(14, 29, 24, 0.04), 0 1px 3px rgba(14, 29, 24, 0.03)',
+        raised: '0 4px 12px -2px rgba(14, 29, 24, 0.08), 0 2px 4px rgba(14, 29, 24, 0.04)',
+        overlay: '0 24px 48px -12px rgba(14, 29, 24, 0.25)',
+        // legacy names kept so nothing renders unstyled
+        soft: '0 2px 10px -2px rgba(14, 29, 24, 0.05), 0 10px 20px -5px rgba(14, 29, 24, 0.04)',
+        premium: '0 4px 20px -2px rgba(14, 29, 24, 0.08), 0 12px 32px -4px rgba(14, 29, 24, 0.06)',
+        elevated: '0 20px 40px -15px rgba(14, 29, 24, 0.12)'
       }
     },
   },

@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: replate-web
+  namespace: replate
+  labels: { app: replate-web }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: replate-web } }
+  template:
+    metadata:
+      labels: { app: replate-web }
+    spec:
+      containers:
+        - name: web
+          image: ghcr.io/OWNER/replate-web:TAG   # built with --build-arg VITE_API_URL=https://api.replate.example.org/api
+          ports: [{ name: http, containerPort: 80 }]
+          readinessProbe: { httpGet: { path: /, port: http }, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /, port: http }, periodSeconds: 30 }
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { cpu: 200m, memory: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: replate-web
+  namespace: replate
+spec:
+  selector: { app: replate-web }
+  ports: [{ name: http, port: 80, targetPort: http }]

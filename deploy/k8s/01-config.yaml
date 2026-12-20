@@ -1,0 +1,20 @@
+# Non-secret settings. Secrets live in 02-secret.example.yaml (a template: never commit real values).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: replate-config
+  namespace: replate
+data:
+  ENV: production
+  DEMO_MODE: "false"
+  SEED_ON_STARTUP: "false"
+  AUTO_MIGRATE: "false"           # the migrate Job runs Alembic once per release
+  REQUIRE_EMAIL_VERIFICATION: "true"
+  CORS_ORIGINS: https://replate.example.org
+  FRONTEND_URL: https://replate.example.org
+  API_PUBLIC_URL: https://api.replate.example.org
+  MAIL_BACKEND: smtp
+  STORAGE_BACKEND: s3
+  S3_BUCKET: replate-images
+  S3_PUBLIC_BASE_URL: https://images.replate.example.org
+  LOG_LEVEL: INFO
