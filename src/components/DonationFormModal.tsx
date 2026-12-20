@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { PhotoPicker } from './PhotoPicker';
+import { QuickFill } from './QuickFill';
+import type { ParsedDonation } from '../services/api';
 import { ShieldAlert } from 'lucide-react';
 import type { Donation, DonationInput, FoodCategory, TemperatureRequirement } from '../types';
 import { FOOD_CATEGORIES } from '../types';
@@ -124,6 +126,25 @@ export function DonationFormModal({ open, onClose, onSaved, donation }: {
     [state.category, state.storage_information, state.temperature_requirement]
   );
 
+  const applyParsed = (parsed: ParsedDonation) => {
+    const f = parsed.fields;
+    setState((prev) => {
+      const next = { ...prev };
+      if (f.food_name) next.food_name = String(f.food_name.value);
+      if (f.category && FOOD_CATEGORIES.includes(f.category.value as FoodCategory)) {
+        next.category = f.category.value as FoodCategory;
+        next.temperature_requirement = DEFAULT_TEMPERATURE[next.category];
+      }
+      if (f.temperature_requirement) next.temperature_requirement = f.temperature_requirement.value as FormState['temperature_requirement'];
+      if (f.quantity) next.quantity = String(f.quantity.value);
+      if (f.unit) next.unit = String(f.unit.value);
+      if (f.pickup_location) next.pickup_location = String(f.pickup_location.value);
+      if (f.pickup_deadline) next.pickup_deadline = toLocalInputValue(new Date(String(f.pickup_deadline.value)));
+      return next;
+    });
+    setErrors({});
+  };
+
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setState((prev) => {
       const next = { ...prev, [key]: value };
@@ -186,6 +207,8 @@ export function DonationFormModal({ open, onClose, onSaved, donation }: {
     >
       <form id="donation-form" onSubmit={submit} noValidate className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {submitError && <Alert tone="danger" className="sm:col-span-2">{submitError}</Alert>}
+
+        {!editing && <QuickFill onApply={applyParsed} />}
 
         <Field label="What food is it?" required error={errors.food_name} className="sm:col-span-2">
           {(p) => <input {...p} className="field-input" value={state.food_name} maxLength={160} placeholder="e.g. Vegetable biryani trays" onChange={(e) => set('food_name', e.target.value)} />}

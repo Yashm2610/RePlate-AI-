@@ -300,6 +300,15 @@ export interface DonationFilters {
 /** WebSocket endpoint derived from the API base (http→ws, https→wss). */
 export const REALTIME_URL = `${API_BASE_URL.replace(/^http/, 'ws')}/ws`;
 
+export interface ParsedField { value: string | number; evidence: string; note?: string }
+export interface ParsedDonation {
+  source: 'rules';
+  method: string;
+  fields: Record<string, ParsedField>;
+  missing: string[];
+  warnings: string[];
+}
+
 export const api = {
   baseUrl: API_BASE_URL,
 
@@ -307,6 +316,8 @@ export const api = {
     request<{ items: AppNotification[]; unread_count: number }>(`/notifications${qs({ unread_only: unreadOnly ? 'true' : undefined, limit: 30 })}`),
   markNotificationRead: (id: string) =>
     request<AppNotification>(`/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' }, 'Could not update notification'),
+  parseDonation: (text: string) =>
+    request<ParsedDonation>('/ai/parse-donation', { method: 'POST', body: JSON.stringify({ text }) }, 'Could not read that'),
   uploadImage: (file: File) => {
     const form = new FormData();
     form.append('file', file);

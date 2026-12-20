@@ -9,7 +9,7 @@ Resume work from **"Next steps"** at the bottom.
 
 | Area | State |
 |---|---|
-| Backend tests | 145 passing (`cd backend && pytest`) |
+| Backend tests | 152 passing (`cd backend && pytest`) |
 | Frontend type check | passing (`npx tsc -b`) |
 | Branch | `feature/production-backend` (not pushed) |
 | Current phase | Phase 6 — background jobs (next) |
@@ -196,6 +196,24 @@ with `image/jpeg` + immutable cache header and EXIF removed; anonymous bucket li
 `minio/minio` is no longer pullable from Docker Hub or Quay (pull denied / 401 on 2026-12-20), so the
 local S3 server for compose is SeaweedFS (Apache-2.0) instead of MinIO.
 
+### Phase 9 — assistance services, rule-based (2026-12-20)
+No language model (owner decision). Every output says `source: rules|statistics` and its method.
+- `POST /api/ai/parse-donation` (donor/admin): keyword/regex extraction of food name, category,
+  quantity + unit, temperature, pickup place and "within N hours" deadline. Each field returns the
+  exact `evidence` text; defaults (e.g. usual temperature for a category) carry a "confirm" note;
+  unknown fields are listed in `missing`, storage details are never filled; window-too-long and
+  "say how it was kept" warnings. No confidence scores.
+- `GET /api/ai/forecast` (admin): same-weekday average of the previous 4 weeks; refuses
+  (`insufficient_data`) below 28 days / 30 donations; returns a real back-test MAE over the last 7 days.
+- `GET /api/ai/anomalies` (admin): possible duplicates (same donor + category, similar name within
+  3 h), implausible quantities (>2000 kg or >5000 estimated meals), perishables without storage
+  details. Flags mean "look at this", not "wrong".
+- Frontend: "Describe it in one sentence" box in the new-donation form fills fields and shows
+  where each value came from.
+
+**Verified:** pytest 152 passed (7 new: extraction with evidence, labelled defaults, window warning,
+roles, forecast refusal, weekday pattern with MAE 0 on synthetic data, anomaly rules); tsc OK.
+
 ---
 
 ## Phased plan for the master brief
@@ -212,7 +230,7 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 | 6 | Background jobs | ✅ done — Redis + Celery worker/beat consuming the outbox: expiry checks, reminders, analytics; core transactions stay synchronous | — |
 | 7 | n8n | ✅ done — signed (HMAC) outbound webhooks from the outbox, retry/dedupe, docker-compose n8n, documented workflow JSON exports | — |
 | 8 | Images | ✅ done — S3-compatible/Cloudinary storage adapter, upload endpoint, type/size validation, cleanup | Provider + credentials |
-| 9 | AI services | NL donation assistant (LLM, configurable, schema-validated, rule fallback); demand forecasting (only with sufficient history, reports metrics); anomaly detection (duplicate/unrealistic rules first) | LLM provider + key |
+| 9 | AI services | ✅ done (rule-based, no LLM per owner decision) — NL donation assistant (LLM, configurable, schema-validated, rule fallback); demand forecasting (only with sufficient history, reports metrics); anomaly detection (duplicate/unrealistic rules first) | LLM provider + key |
 | 10 | Admin analytics | city-wise, trends, expired, estimated vs verified impact labels | — |
 | 11 | DevOps | Dockerfiles, compose (api, web, postgres, redis, worker, beat, n8n), GitHub Actions (tests, build, lint, pip-audit/npm audit, docker build), Sentry (optional, env-gated) | — |
 | 12 | Kubernetes (optional) | manifests: deployments, services, configmap, secret template, probes, limits, ingress | — |
@@ -242,4 +260,4 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 - Pace: commit each phase, continue phase by phase.
 
 ## Next steps
-1. Phase 9 (AI services, rule-based): donation text structuring, demand forecast with honest data-sufficiency checks, anomaly detection.
+1. Phase 10 (admin analytics): city/area breakdown, trends, expired/rejected, estimated vs verified impact; admin UI for forecast and anomaly flags.
