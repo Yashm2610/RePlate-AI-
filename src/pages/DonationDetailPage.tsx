@@ -12,7 +12,7 @@ import { SchedulePickupModal } from '../components/SchedulePickupModal';
 import { DeliveryTimeline } from '../components/DeliveryTimeline';
 import { NextStepGuide, nextStep } from '../components/NextStepGuide';
 import { DonationFormModal } from '../components/DonationFormModal';
-import { ACTIVE_STATUSES, cn, formatDateTime, formatNumber, formatRelative, TEMPERATURE_LABEL } from '../utils';
+import { ACTIVE_STATUSES, cn, formatDateTime, formatNumber, formatRelative, TEMPERATURE_LABEL, sourceLabel } from '../utils';
 import { DeliveryConfirmModal, PickupInspectionModal } from '../components/RescueModals';
 
 function goBack() {
@@ -202,7 +202,7 @@ export function DonationDetailPage({ id }: { id: string }) {
                   ))}
                 </ol>
               )}
-              {matches.data?.[0] && <p className="border-t border-warm-100 px-5 py-3 text-xs text-warm-700">Source: {matches.data[0].source}</p>}
+              {matches.data?.[0] && <p className="border-t border-warm-100 px-5 py-3 text-xs text-warm-700">Source: {sourceLabel(matches.data[0].source)} · deterministic, explainable scoring</p>}
             </Card>
           )}
         </div>
@@ -255,7 +255,7 @@ export function DonationDetailPage({ id }: { id: string }) {
                   )}
                   <p className="flex items-start gap-1.5 border-t border-warm-100 pt-3 text-xs text-warm-700">
                     <ShieldAlert className="mt-0.5 h-3.5 w-3.5 flex-none" aria-hidden />
-                    Inspect temperature, packaging and smell at pickup. Refuse food that fails inspection. Source: {analysis.data.source}.
+                    Inspect temperature, packaging and smell at pickup. Refuse food that fails inspection. Source: {sourceLabel(analysis.data.source)}.
                   </p>
                 </>
               ) : null}

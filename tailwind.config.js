@@ -37,6 +37,18 @@ export default {
           800: '#5c5144',
           900: '#4c4339',
         },
+        // Accent: a fresh lime used sparingly (active nav, highlights, hero CTA).
+        // Always paired with forest-950 text: lime-300 on forest-950 is ~14:1 contrast.
+        lime: {
+          50: '#f8fde8',
+          100: '#effbcd',
+          200: '#e0f69f',
+          300: '#cdee66',
+          400: '#b9e33a',
+          500: '#9cc91c',
+          600: '#7aa012',
+          700: '#5c7a12'
+        },
         urgency: {
           soft: '#ffedd5',
           amber: '#f97316',
@@ -47,7 +59,17 @@ export default {
         sans: ['Plus Jakarta Sans', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
         display: ['Outfit', 'Plus Jakarta Sans', 'sans-serif']
       },
+      keyframes: {
+        float: {
+          '0%, 100%': { transform: 'translateY(0)' },
+          '50%': { transform: 'translateY(-6px)' }
+        }
+      },
+      animation: {
+        float: 'float 6s ease-in-out infinite'
+      },
       boxShadow: {
+        glow: '0 10px 30px -10px rgba(156, 201, 28, 0.55)',
         card: '0 1px 2px rgba(14, 29, 24, 0.04), 0 1px 3px rgba(14, 29, 24, 0.03)',
         raised: '0 4px 12px -2px rgba(14, 29, 24, 0.08), 0 2px 4px rgba(14, 29, 24, 0.04)',
         overlay: '0 24px 48px -12px rgba(14, 29, 24, 0.25)',

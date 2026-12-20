@@ -9,7 +9,8 @@
  * - Brand: forest-700 primary actions, forest-50/100 tints.
  * - Signal colours are reserved for meaning: red = critical/expired, amber = high
  *   urgency/pending, sky = in progress, emerald = completed/verified.
- * - Radius: 8px controls, 12px cards. Shadows are used for elevation only.
+ * - Accent: lime, used sparingly (active nav, highlights, hero CTA), always with forest-950 text.
+ * - Radius: pill buttons, 12px inputs, 16px cards. Shadows are used for elevation only.
  */
 @layer base {
   html {
@@ -20,7 +21,10 @@
   }
   h1, h2, h3, h4 {
     @apply font-display text-forest-950;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.02em;
+  }
+  h1 {
+    letter-spacing: -0.035em;
   }
   :focus-visible {
     @apply outline-none ring-2 ring-forest-600 ring-offset-2 ring-offset-paper;
@@ -32,10 +36,13 @@
 
 @layer components {
   .card {
-    @apply rounded-xl border border-warm-200 bg-white shadow-card;
+    @apply rounded-2xl border border-warm-200/80 bg-white shadow-card;
+  }
+  .card-hover {
+    @apply transition duration-200 hover:-translate-y-0.5 hover:border-warm-300 hover:shadow-raised motion-reduce:hover:translate-y-0;
   }
   .field-input {
-    @apply block w-full rounded-lg border border-warm-300 bg-white px-3 py-2 text-sm text-forest-950
+    @apply block w-full rounded-xl border border-warm-300 bg-white px-3 py-2 text-sm text-forest-950
       placeholder:text-warm-500 transition-colors
       hover:border-warm-400 focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/20
       disabled:cursor-not-allowed disabled:bg-warm-100 disabled:text-warm-600;
@@ -45,6 +52,35 @@
   }
   .skeleton {
     @apply animate-pulse rounded-md bg-warm-200/70;
+  }
+}
+
+@layer utilities {
+  /* Highlighter-pen underline for one or two words in a headline. */
+  .text-marker {
+    background-image: linear-gradient(transparent 62%, theme('colors.lime.300') 62%, theme('colors.lime.300') 92%, transparent 92%);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  /* Soft brand glow behind hero areas (decorative only). */
+  .bg-aurora {
+    background-image:
+      radial-gradient(40rem 24rem at 85% -10%, rgba(205, 238, 102, 0.35), transparent 70%),
+      radial-gradient(36rem 28rem at -10% 10%, rgba(76, 134, 112, 0.18), transparent 70%);
+  }
+  .bg-aurora-dark {
+    background-image:
+      radial-gradient(30rem 22rem at 100% 0%, rgba(205, 238, 102, 0.22), transparent 70%),
+      radial-gradient(28rem 24rem at 0% 100%, rgba(110, 163, 141, 0.28), transparent 70%);
+  }
+  /* Faint dot grid. */
+  .bg-dots {
+    background-image: radial-gradient(rgba(14, 29, 24, 0.09) 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+  .bg-dots-light {
+    background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+    background-size: 18px 18px;
   }
 }
 

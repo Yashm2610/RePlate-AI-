@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIVE_STATUSES, STATUS_META, WORKFLOW, formatTimeLeft, isTerminal } from './index';
+import { ACTIVE_STATUSES, STATUS_META, WORKFLOW, formatTimeLeft, isTerminal, sourceLabel } from './index';
 import type { RescueStatus } from '../types';
 
 const ALL: RescueStatus[] = ['available', 'matched', 'accepted', 'pickup_scheduled', 'picked_up', 'delivered', 'rejected', 'cancelled', 'expired'];
@@ -21,5 +21,14 @@ describe('status helpers', () => {
     expect(formatTimeLeft('2026-12-20T12:30:00Z', now).isPast).toBe(false);
     expect(formatTimeLeft('2026-12-20T12:30:00Z', now).minutes).toBe(150);
     expect(formatTimeLeft('2026-12-20T09:00:00Z', now).isPast).toBe(true);
+  });
+});
+
+describe('sourceLabel', () => {
+  it('names known engines and tidies unknown tags', () => {
+    expect(sourceLabel('deterministic_engine')).toBe('Rule-based engine');
+    expect(sourceLabel('rules')).toBe('Rule-based parser');
+    expect(sourceLabel('demand_forecast')).toBe('Demand forecast');
+    expect(sourceLabel(undefined)).toBe('Unknown');
   });
 });
