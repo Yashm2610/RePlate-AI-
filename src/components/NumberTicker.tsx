@@ -27,7 +27,8 @@ export function NumberTicker({
   className?: string;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const inView = useInView(ref, { once: true, margin: '-40px' });
+  // Vertical margin only: a horizontal inset would hide a narrow number sitting near the screen edge.
+  const inView = useInView(ref, { once: true, margin: '-40px 0px' });
   const reduceMotion = useReducedMotion();
   const count = useMotionValue(reduceMotion ? value : 0);
   const text = useTransform(count, (v) => `${prefix}${formatNumber(v, decimals)}${suffix}`);

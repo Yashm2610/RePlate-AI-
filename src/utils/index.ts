@@ -78,3 +78,15 @@ export const WORKFLOW: RescueStatus[] = ['available', 'accepted', 'pickup_schedu
 /** Statuses where the donation is still open or in progress (cancellable by its donor). */
 export const ACTIVE_STATUSES: RescueStatus[] = ['available', 'matched', 'accepted', 'pickup_scheduled'];
 export const isTerminal = (s: RescueStatus) => ['delivered', 'rejected', 'cancelled', 'expired'].includes(s);
+
+/** Human-readable name for a backend `source` tag (e.g. "deterministic_engine" → "Rule-based engine"). */
+export function sourceLabel(source: string | null | undefined): string {
+  const known: Record<string, string> = {
+    deterministic_engine: 'Rule-based engine',
+    rules: 'Rule-based parser'
+  };
+  if (!source) return 'Unknown';
+  if (known[source]) return known[source];
+  const words = source.replace(/[_-]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}

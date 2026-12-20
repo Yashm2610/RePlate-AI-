@@ -36,7 +36,7 @@ export function DonationCard({ donation, actions, showDonor = true }: { donation
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="card group flex flex-col p-4 transition-shadow hover:shadow-raised"
+      className="card card-hover group flex flex-col p-4"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">

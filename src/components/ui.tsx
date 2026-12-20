@@ -5,19 +5,20 @@ import { cn, type Tone } from '../utils';
 
 // ----------------------------------------------------------------------------- Button
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+type ButtonVariant = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger';
 type ButtonSize = 'sm' | 'md' | 'lg';
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'bg-forest-700 text-white hover:bg-forest-800 active:bg-forest-900 shadow-card',
+  primary: 'bg-forest-900 text-white hover:bg-forest-800 active:bg-forest-950 shadow-card',
+  accent: 'bg-lime-300 text-forest-950 hover:bg-lime-400 active:bg-lime-500 shadow-glow',
   secondary: 'bg-white text-forest-900 border border-warm-300 hover:bg-warm-50 hover:border-warm-400',
   ghost: 'text-forest-800 hover:bg-forest-50',
   danger: 'bg-white text-red-700 border border-red-200 hover:bg-red-50 hover:border-red-300'
 };
 const BUTTON_SIZES: Record<ButtonSize, string> = {
-  sm: 'h-8 px-3 text-xs gap-1.5',
-  md: 'h-10 px-4 text-sm gap-2',
-  lg: 'h-12 px-5 text-base gap-2'
+  sm: 'h-8 px-3.5 text-xs gap-1.5',
+  md: 'h-10 px-5 text-sm gap-2',
+  lg: 'h-12 px-6 text-base gap-2'
 };
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -35,8 +36,9 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(
-        'inline-flex items-center justify-center rounded-lg font-semibold transition-colors',
-        'disabled:cursor-not-allowed disabled:opacity-55',
+        'inline-flex items-center justify-center rounded-full font-semibold transition duration-150',
+        'active:scale-[0.98] motion-reduce:active:scale-100',
+        'disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none disabled:active:scale-100',
         BUTTON_VARIANTS[variant],
         BUTTON_SIZES[size],
         className
@@ -84,7 +86,7 @@ export function CardHeader({ title, description, action, className }: { title: R
   return (
     <div className={cn('flex flex-wrap items-start justify-between gap-3 border-b border-warm-200 px-5 py-4', className)}>
       <div className="min-w-0">
-        <h2 className="text-base font-semibold">{title}</h2>
+        <h2 className="text-base font-bold">{title}</h2>
         {description && <p className="mt-0.5 text-sm text-warm-700">{description}</p>}
       </div>
       {action}
@@ -96,8 +98,13 @@ export function PageHeader({ title, description, actions, eyebrow }: { title: st
   return (
     <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        {eyebrow && <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-forest-600">{eyebrow}</div>}
-        <h1 className="text-2xl font-bold sm:text-3xl">{title}</h1>
+        {eyebrow && (
+          <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-forest-50 px-2.5 py-1 text-xs font-semibold text-forest-800 ring-1 ring-inset ring-forest-100">
+            <span className="h-1.5 w-1.5 rounded-full bg-lime-500" aria-hidden />
+            {eyebrow}
+          </div>
+        )}
+        <h1 className="text-3xl font-extrabold sm:text-4xl">{title}</h1>
         {description && <p className="mt-1.5 max-w-2xl text-sm text-warm-700">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -107,15 +114,16 @@ export function PageHeader({ title, description, actions, eyebrow }: { title: st
 
 export function Stat({ label, value, hint, icon, loading }: { label: string; value: React.ReactNode; hint?: React.ReactNode; icon?: React.ReactNode; loading?: boolean }) {
   return (
-    <Card className="p-4 sm:p-5">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium text-warm-700">{label}</span>
-        {icon && <span className="text-forest-600" aria-hidden>{icon}</span>}
+    <Card className="card-hover group relative overflow-hidden p-4 sm:p-5">
+      <span className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-lime-200/0 transition-colors duration-300 group-hover:bg-lime-200/50" aria-hidden />
+      <div className="relative flex items-start justify-between gap-2">
+        <span className="text-sm font-semibold text-warm-700">{label}</span>
+        {icon && <span className="grid h-8 w-8 flex-none place-items-center rounded-xl bg-forest-50 text-forest-700 transition-colors group-hover:bg-lime-300 group-hover:text-forest-950" aria-hidden>{icon}</span>}
       </div>
-      <div className="mt-2 font-display text-2xl font-bold tabular-nums sm:text-3xl">
-        {loading ? <span className="skeleton inline-block h-8 w-20 align-middle" /> : value}
+      <div className="relative mt-1 font-display text-[1.75rem] font-extrabold leading-tight tracking-tight tabular-nums text-forest-950 sm:text-[2rem]">
+        {loading ? <span className="skeleton inline-block h-9 w-20 align-middle" /> : value}
       </div>
-      {hint && <p className="mt-1 text-xs text-warm-700">{hint}</p>}
+      {hint && <p className="relative mt-1 text-xs text-warm-700">{hint}</p>}
     </Card>
   );
 }
@@ -147,8 +155,8 @@ export function SkeletonRows({ rows = 3, className }: { rows?: number; className
 
 export function EmptyState({ icon, title, description, action }: { icon?: React.ReactNode; title: string; description?: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-warm-300 bg-white/60 px-6 py-12 text-center">
-      {icon && <div className="mb-3 rounded-full bg-forest-50 p-3 text-forest-700" aria-hidden>{icon}</div>}
+    <div className="bg-dots flex flex-col items-center justify-center rounded-2xl border border-dashed border-warm-300 bg-white/60 px-6 py-12 text-center">
+      {icon && <div className="mb-3 rounded-2xl bg-lime-200 p-3 text-forest-900" aria-hidden>{icon}</div>}
       <h3 className="text-base font-semibold">{title}</h3>
       {description && <p className="mt-1 max-w-sm text-sm text-warm-700">{description}</p>}
       {action && <div className="mt-4">{action}</div>}
@@ -319,7 +327,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
 
 export function Tabs<T extends string>({ value, onChange, items, label }: { value: T; onChange: (v: T) => void; items: { value: T; label: string; count?: number }[]; label: string }) {
   return (
-    <div role="tablist" aria-label={label} className="inline-flex flex-wrap gap-1 rounded-lg bg-warm-100 p-1">
+    <div role="tablist" aria-label={label} className="inline-flex flex-wrap gap-1 rounded-full bg-warm-100 p-1 ring-1 ring-inset ring-warm-200/70">
       {items.map((item) => {
         const active = item.value === value;
         return (
@@ -329,14 +337,16 @@ export function Tabs<T extends string>({ value, onChange, items, label }: { valu
             aria-selected={active}
             onClick={() => onChange(item.value)}
             className={cn(
-              'relative rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-              active ? 'text-forest-950' : 'text-warm-700 hover:text-forest-900'
+              'relative rounded-full px-4 py-1.5 text-sm font-semibold transition-colors',
+              active ? 'text-white' : 'text-warm-700 hover:text-forest-900'
             )}
           >
-            {active && <motion.span layoutId={`tab-${label}`} className="absolute inset-0 rounded-md bg-white shadow-card" transition={{ duration: 0.2 }} />}
+            {active && <motion.span layoutId={`tab-${label}`} className="absolute inset-0 rounded-full bg-forest-900 shadow-card" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
             <span className="relative">
               {item.label}
-              {item.count !== undefined && <span className="ml-1.5 tabular-nums text-warm-600">{item.count}</span>}
+              {item.count !== undefined && (
+                <span className={cn('ml-1.5 rounded-full px-1.5 py-px text-xs tabular-nums', active ? 'bg-lime-300 text-forest-950' : 'bg-warm-200/80 text-warm-800')}>{item.count}</span>
+              )}
             </span>
           </button>
         );

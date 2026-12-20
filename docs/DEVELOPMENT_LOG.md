@@ -300,6 +300,29 @@ count to real value, glide on update); production build OK; headless Chrome on a
 API: tickers end on the API's exact figures (190 / 238 / 100%), rail fills on scroll, no mobile
 horizontal overflow at 390 px, zero console errors.
 
+### UI: "fresh forest + lime" refresh (2026-12-20)
+Reviewed every screen for all three roles (desktop + 390 px) in a running app, then restyled the
+shared design system so every page picks it up:
+- Tokens: a lime accent (always paired with forest-950 text, ~14:1), `glow` shadow, `float`
+  animation; utilities `.text-marker` (highlighter underline), `.bg-aurora`, `.bg-dots`, `.card-hover`.
+- Components: pill buttons (new `accent` variant), 16 px cards with hover lift, bolder page headers
+  with a pill eyebrow, stat tiles with icon chips, spring pill tabs with count bubbles, dotted empty states.
+- Shell: dark forest sidebar with a lime active pill and lime logo mark; blurred top bar.
+- Landing: two-column hero with a **live pickup queue** (`LiveQueuePreview`: the three real available
+  donations with the nearest deadlines from the public API; says so when empty), marker headline,
+  lime CTA, restyled timeline, principles and CTA band.
+- Sign-in/register: the empty left panel now shows the same live queue; role picker and demo box restyled.
+- Copy: backend `source` tags shown as readable names (`sourceLabel`, e.g. "Rule-based engine").
+
+**Bugs found while checking and fixed:** brand text split by flex gap; mobile landing overflowed
+(decorative layer + a grid column sized to no-wrap content) — fixed with `minmax(0,1fr)` and
+`overflow-x-clip`; the meals ticker never started on mobile because its in-view margin also
+inset the left edge (narrow "0" near the edge never intersected) — margin is now vertical only.
+
+**Verified:** screenshot tour of 17 screens before/after (all roles, desktop + mobile), no mobile
+overflow on any checked page, tickers reach the API values on mobile, zero console errors;
+tsc OK; `npm test` 13 passed (new `sourceLabel` test); production build OK; 21st `check` no errors.
+
 ---
 
 ## Phased plan for the master brief

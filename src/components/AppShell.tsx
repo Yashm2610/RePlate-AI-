@@ -57,9 +57,26 @@ function isActive(to: string, path: string) {
   return path === to || path.startsWith(`${to}/`);
 }
 
+export function BrandMark({ className }: { className?: string }) {
+  return (
+    <span className={cn('flex h-8 w-8 items-center justify-center rounded-xl bg-lime-300 text-forest-950 shadow-glow', className)} aria-hidden>
+      <Leaf className="h-4 w-4" strokeWidth={2.5} />
+    </span>
+  );
+}
+
+function Brand({ dark }: { dark?: boolean }) {
+  return (
+    <Link to="/app" className={cn('flex items-center gap-2.5 rounded font-display text-lg font-extrabold tracking-tight', dark ? 'text-white' : 'text-forest-950')}>
+      <BrandMark />
+      <span>RePlate <span className={dark ? 'text-lime-300' : 'text-forest-600'}>AI</span></span>
+    </Link>
+  );
+}
+
 function SidebarNav({ role, path, onNavigate }: { role: UserRole; path: string; onNavigate?: () => void }) {
   return (
-    <nav aria-label="Main" className="flex flex-col gap-0.5">
+    <nav aria-label="Main" className="flex flex-col gap-1">
       {NAV[role].map((item) => {
         const active = isActive(item.to, path);
         return (
@@ -69,11 +86,11 @@ function SidebarNav({ role, path, onNavigate }: { role: UserRole; path: string; 
             onClick={onNavigate}
             aria-current={active ? 'page' : undefined}
             className={cn(
-              'relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-              active ? 'text-forest-950' : 'text-warm-700 hover:bg-warm-100 hover:text-forest-900'
+              'relative flex items-center gap-3 rounded-full px-3.5 py-2.5 text-sm font-semibold transition-colors',
+              active ? 'text-forest-950' : 'text-forest-200 hover:bg-white/[0.06] hover:text-white'
             )}
           >
-            {active && <motion.span layoutId="nav-active" className="absolute inset-0 rounded-lg bg-forest-100/70" transition={{ duration: 0.2 }} />}
+            {active && <motion.span layoutId="nav-active" className="absolute inset-0 rounded-full bg-lime-300 shadow-glow" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
             <span className="relative" aria-hidden>{item.icon}</span>
             <span className="relative">{item.label}</span>
           </Link>
@@ -110,9 +127,9 @@ function UserMenu() {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="flex items-center gap-2 rounded-lg py-1 pl-1 pr-2 hover:bg-warm-100"
+        className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2.5 ring-1 ring-transparent transition hover:bg-white hover:ring-warm-200"
       >
-        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-forest-700 text-xs font-bold text-white" aria-hidden>{initials}</span>
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-forest-700 to-forest-500 text-xs font-bold text-white ring-2 ring-lime-300" aria-hidden>{initials}</span>
         <span className="hidden text-left sm:block">
           <span className="block max-w-[10rem] truncate text-sm font-semibold leading-tight">{user.name}</span>
           <span className="block max-w-[10rem] truncate text-xs text-warm-700">{user.organization}</span>
@@ -182,25 +199,19 @@ export function AppShell({ children, onOpenAssistant }: { children: React.ReactN
   }, [path]);
   if (!role) return null;
 
-  const brand = (
-    <Link to="/app" className="flex items-center gap-2 rounded font-display text-lg font-bold text-forest-950">
-      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-forest-700 text-white" aria-hidden><Leaf className="h-4 w-4" /></span>
-      RePlate AI
-    </Link>
-  );
-
   return (
     <div className="min-h-screen lg:pl-64">
       <a href="#main" className="sr-only z-50 rounded bg-white px-3 py-2 focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
 
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-warm-200 bg-white px-4 py-5 lg:flex">
-        {brand}
-        <p className="mt-6 px-3 text-xs font-semibold uppercase tracking-wide text-warm-600">{ROLE_LABEL[role]} workspace</p>
+      <aside className="bg-aurora-dark fixed inset-y-0 left-0 hidden w-64 flex-col bg-forest-950 px-4 py-5 lg:flex">
+        <div className="px-1"><Brand dark /></div>
+        <p className="mt-8 truncate px-3.5 text-[11px] font-bold uppercase tracking-[0.08em] text-forest-400">{ROLE_LABEL[role]} workspace</p>
         <div className="mt-2"><SidebarNav role={role} path={path} /></div>
         {session?.demo && (
-          <p className="mt-auto rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
-            Demo account: sample data shared with other visitors.
+          <p className="mt-auto rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-3 text-xs leading-relaxed text-forest-200">
+            <span className="mb-0.5 block font-semibold text-lime-300">Demo account</span>
+            Sample data, shared with other visitors.
           </p>
         )}
       </aside>
@@ -215,12 +226,12 @@ export function AppShell({ children, onOpenAssistant }: { children: React.ReactN
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'tween', duration: 0.2 }}
-              className="absolute inset-y-0 left-0 flex w-72 flex-col bg-white px-4 py-5 shadow-overlay"
+              className="bg-aurora-dark absolute inset-y-0 left-0 flex w-72 flex-col bg-forest-950 px-4 py-5 shadow-overlay"
               aria-label="Navigation"
             >
               <div className="flex items-center justify-between">
-                {brand}
-                <button onClick={() => setMobileOpen(false)} className="rounded-md p-1.5 hover:bg-warm-100" aria-label="Close navigation">
+                <Brand dark />
+                <button onClick={() => setMobileOpen(false)} className="rounded-full p-1.5 text-forest-200 hover:bg-white/10 hover:text-white" aria-label="Close navigation">
                   <X className="h-5 w-5" />
                 </button>
               </div>
@@ -230,11 +241,11 @@ export function AppShell({ children, onOpenAssistant }: { children: React.ReactN
         )}
       </AnimatePresence>
 
-      <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-warm-200 bg-paper/95 px-4 backdrop-blur-sm sm:px-6 lg:px-8">
-        <button onClick={() => setMobileOpen(true)} className="rounded-md p-2 hover:bg-warm-100 lg:hidden" aria-label="Open navigation" aria-expanded={mobileOpen}>
+      <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-warm-200/70 bg-paper/80 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+        <button onClick={() => setMobileOpen(true)} className="rounded-full p-2 hover:bg-warm-100 lg:hidden" aria-label="Open navigation" aria-expanded={mobileOpen}>
           <Menu className="h-5 w-5" />
         </button>
-        <div className="lg:hidden">{brand}</div>
+        <div className="lg:hidden"><Brand /></div>
         <div className="ml-auto flex items-center gap-2">
           <LiveHint className="hidden md:flex" />
           {onOpenAssistant && role !== 'donor' && (

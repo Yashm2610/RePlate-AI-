@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Eye, EyeOff, Leaf, MailCheck } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, MailCheck } from 'lucide-react';
 import { ApiError, auth } from '../services/api';
 import { FOOD_CATEGORIES, type FoodCategory, type UserRole } from '../types';
 import { Link, navigate, useLocation } from '../router';
 import { Alert, Button, Field, Spinner } from '../components/ui';
 import { useApp } from '../context/AppContext';
 import { cn } from '../utils';
+import { BrandMark } from '../components/AppShell';
+import { LiveQueuePreview } from '../components/LiveQueuePreview';
 
 function errorMessage(err: unknown): string {
   if (err instanceof ApiError && err.status === 429) {
@@ -23,13 +25,15 @@ function safeNext(raw: string | null): string {
 function AuthLayout({ title, subtitle, children }: { title: string; subtitle?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="grid min-h-screen lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-      <aside className="relative hidden overflow-hidden bg-forest-900 p-10 text-forest-50 lg:flex lg:flex-col">
-        <Link to="/" className="flex items-center gap-2 font-display text-lg font-bold text-white">
-          <Leaf className="h-5 w-5 text-emerald-300" aria-hidden /> RePlate AI
+      <aside className="bg-aurora-dark relative hidden overflow-hidden bg-forest-950 p-10 text-forest-50 lg:flex lg:flex-col">
+        <div className="bg-dots-light pointer-events-none absolute inset-0" aria-hidden />
+        <Link to="/" className="relative flex items-center gap-2.5 font-display text-lg font-extrabold tracking-tight text-white">
+          <BrandMark /> <span>RePlate <span className="text-lime-300">AI</span></span>
         </Link>
-        <div className="mt-auto max-w-md">
-          <p className="font-display text-3xl font-semibold leading-tight text-white">
-            Surplus food, collected before the deadline.
+        <LiveQueuePreview dark className="relative my-auto w-full max-w-sm self-center py-10" />
+        <div className="relative max-w-md">
+          <p className="font-display text-3xl font-extrabold leading-tight tracking-tight text-white">
+            Surplus food, collected <span className="text-lime-300">before the deadline.</span>
           </p>
           <ul className="mt-6 space-y-3 text-sm text-forest-100">
             {[
@@ -38,19 +42,19 @@ function AuthLayout({ title, subtitle, children }: { title: string; subtitle?: R
               'Every step is logged, and impact counts only delivered rescues.'
             ].map((line) => (
               <li key={line} className="flex gap-2.5">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-emerald-300" aria-hidden />
+                <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-lime-300" aria-hidden />
                 {line}
               </li>
             ))}
           </ul>
         </div>
       </aside>
-      <main className="flex flex-col px-5 py-8 sm:px-10">
-        <Link to="/" className="mb-10 inline-flex items-center gap-1.5 self-start rounded text-sm font-medium text-warm-700 hover:text-forest-900">
+      <main className="bg-aurora flex flex-col px-5 py-8 sm:px-10">
+        <Link to="/" className="mb-10 inline-flex items-center gap-1.5 self-start rounded-full px-1 text-sm font-semibold text-warm-700 hover:text-forest-900">
           <ArrowLeft className="h-4 w-4" aria-hidden /> Back to home
         </Link>
         <div className="mx-auto w-full max-w-md flex-1">
-          <h1 className="text-2xl font-bold sm:text-3xl">{title}</h1>
+          <h1 className="text-3xl font-extrabold sm:text-4xl">{title}</h1>
           {subtitle && <p className="mt-2 text-sm text-warm-700">{subtitle}</p>}
           <div className="mt-8">{children}</div>
         </div>
@@ -135,8 +139,11 @@ export function SignInPage() {
         </Button>
       </form>
 
-      <section className="mt-10 rounded-xl border border-warm-200 bg-white p-4" aria-labelledby="demo-heading">
-        <h2 id="demo-heading" className="text-sm font-semibold">Explore with a demo account</h2>
+      <section className="mt-10 rounded-2xl border border-dashed border-forest-300 bg-white/70 p-4 backdrop-blur" aria-labelledby="demo-heading">
+        <h2 id="demo-heading" className="flex items-center gap-2 text-sm font-bold">
+          <span className="rounded-full bg-lime-300 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-forest-950">Try it</span>
+          Explore with a demo account
+        </h2>
         <p className="mt-1 text-xs text-warm-700">Available on demo deployments only. Demo records are sample data, not real organisations.</p>
         <div className="mt-3 grid grid-cols-3 gap-2">
           {(['donor', 'ngo', 'admin'] as UserRole[]).map((role) => (
@@ -246,8 +253,8 @@ export function RegisterPage() {
               <label
                 key={value}
                 className={cn(
-                  'cursor-pointer rounded-lg border p-3 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-forest-600',
-                  role === value ? 'border-forest-600 bg-forest-50' : 'border-warm-300 bg-white hover:border-warm-400'
+                  'cursor-pointer rounded-2xl border-2 p-3.5 transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-forest-600',
+                  role === value ? 'border-forest-900 bg-lime-100 shadow-glow' : 'border-warm-200 bg-white hover:border-warm-400'
                 )}
               >
                 <input type="radio" name="role" value={value} checked={role === value} onChange={() => setRole(value)} className="sr-only" />
@@ -274,7 +281,7 @@ export function RegisterPage() {
         </Field>
 
         {role === 'ngo' && (
-          <div className="space-y-4 rounded-xl border border-warm-200 bg-white p-4">
+          <div className="space-y-4 rounded-2xl border border-warm-200 bg-white p-4">
             <p className="text-sm text-warm-700">
               NGO accounts are reviewed by an administrator before they can accept donations.
             </p>
