@@ -191,9 +191,10 @@ wrong-secret signatures → 401.
 
 **Verified:** pytest 145 passed (10 new: EXIF stripped, PNG text removed, SVG/GIF/empty/oversize
 refused, roles, attach/replace/cleanup, cross-user attach blocked, `/media` serving); tsc + build OK.
-**Not yet verified:** the S3 backend against a live server. `minio/minio` is no longer pullable from
-Docker Hub or Quay (pull denied / 401 on 2026-12-20), so the local S3 server for compose will be
-SeaweedFS (Apache-2.0) instead of MinIO; the test against it is pending the image download.
+S3 backend verified against SeaweedFS (S3 API, boto3 path-style): upload → anonymous public GET 200
+with `image/jpeg` + immutable cache header and EXIF removed; anonymous bucket listing 403; delete → 404.
+`minio/minio` is no longer pullable from Docker Hub or Quay (pull denied / 401 on 2026-12-20), so the
+local S3 server for compose is SeaweedFS (Apache-2.0) instead of MinIO.
 
 ---
 
@@ -241,5 +242,4 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 - Pace: commit each phase, continue phase by phase.
 
 ## Next steps
-1. Verify S3Storage against SeaweedFS once the image is available.
-2. Phase 9 (AI services, rule-based): donation text structuring, demand forecast with honest data-sufficiency checks, anomaly detection.
+1. Phase 9 (AI services, rule-based): donation text structuring, demand forecast with honest data-sufficiency checks, anomaly detection.
