@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { PhotoPicker } from './PhotoPicker';
 import { ShieldAlert } from 'lucide-react';
 import type { Donation, DonationInput, FoodCategory, TemperatureRequirement } from '../types';
 import { FOOD_CATEGORIES } from '../types';
@@ -40,6 +41,7 @@ interface FormState {
   pickup_area: string;
   pickup_deadline: string;
   donor_type: string;
+  image_url: string | null;
 }
 
 function initialState(donation?: Donation): FormState {
@@ -55,7 +57,8 @@ function initialState(donation?: Donation): FormState {
       pickup_location: donation.pickup_location,
       pickup_area: donation.pickup_area,
       pickup_deadline: toLocalInputValue(new Date(donation.pickup_deadline)),
-      donor_type: donation.donor_type
+      donor_type: donation.donor_type,
+      image_url: donation.image_url
     };
   }
   return {
@@ -69,7 +72,8 @@ function initialState(donation?: Donation): FormState {
     pickup_location: '',
     pickup_area: '',
     pickup_deadline: toLocalInputValue(new Date(Date.now() + 3 * 3600_000)),
-    donor_type: 'Restaurant'
+    donor_type: 'Restaurant',
+    image_url: null
   };
 }
 
@@ -145,7 +149,8 @@ export function DonationFormModal({ open, onClose, onSaved, donation }: {
       pickup_location: state.pickup_location.trim(),
       pickup_area: state.pickup_area.trim(),
       pickup_deadline: localInputToIso(state.pickup_deadline),
-      donor_type: state.donor_type
+      donor_type: state.donor_type,
+      image_url: state.image_url
     };
     setSaving(true);
     setSubmitError(null);
@@ -224,6 +229,10 @@ export function DonationFormModal({ open, onClose, onSaved, donation }: {
 
         <Field label="Storage & handling details" className="sm:col-span-2" hint="Holding temperature, packaging, when it was prepared. NGOs rely on this.">
           {(p) => <textarea {...p} rows={3} className="field-input" value={state.storage_information} maxLength={2000} onChange={(e) => set('storage_information', e.target.value)} />}
+        </Field>
+
+        <Field label="Photo (optional)" className="sm:col-span-2" hint="A photo helps NGOs judge volume and packaging. It does not replace the storage details above.">
+          {(p) => <PhotoPicker id={p.id} value={state.image_url} onChange={(url) => setState((prev) => ({ ...prev, image_url: url }))} />}
         </Field>
 
         <Field label="Notes for the NGO" className="sm:col-span-2">

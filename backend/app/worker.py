@@ -38,6 +38,7 @@ celery_app.conf.update(
         "pickup-reminders": {"task": "replate.pickup_reminders", "schedule": 60.0},
         "notification-emails": {"task": "replate.notification_emails", "schedule": 15.0},
         "webhooks": {"task": "replate.webhooks", "schedule": 15.0},
+        "orphan-images": {"task": "replate.orphan_images", "schedule": 3600.0},
     },
 )
 
@@ -68,3 +69,9 @@ def webhooks() -> dict:
         queued = wh.enqueue_new_events(db)
         result = wh.deliver_due(db)
         return {"queued": queued, **result}
+
+
+@celery_app.task(name="replate.orphan_images")
+def orphan_images() -> int:
+    with SessionLocal() as db:
+        return jobs.cleanup_orphan_images(db)

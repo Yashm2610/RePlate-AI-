@@ -418,3 +418,19 @@ class WebhookDelivery(Base):
     last_error: Mapped[str] = mapped_column(String(300), nullable=False, default="")
     created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False)
     sent_at: Mapped[Optional[dt.datetime]] = mapped_column(UTCDateTime())
+
+
+class UploadedImage(Base):
+    """A stored photo. ``donation_id`` is set once a donation uses it; uploads
+    never attached (or replaced) are deleted by the cleanup job."""
+
+    __tablename__ = "uploaded_images"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("IMG"))
+    key: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    url: Mapped[str] = mapped_column(String(1024), nullable=False, index=True)
+    owner_user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    donation_id: Mapped[Optional[str]] = mapped_column(ForeignKey("donations.id", ondelete="SET NULL"), index=True)
+    content_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=utcnow, nullable=False, index=True)

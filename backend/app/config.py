@@ -70,6 +70,14 @@ class Settings:
     mail_file_dir: str = ""
     realtime_enabled: bool = True
     redis_url: str = ""
+    api_public_url: str = "http://127.0.0.1:8000"
+    storage_backend: str = "local"  # local | s3
+    s3_endpoint_url: str = ""
+    s3_bucket: str = ""
+    s3_region: str = ""
+    s3_access_key_id: str = field(default="", repr=False)
+    s3_secret_access_key: str = field(default="", repr=False)
+    s3_public_base_url: str = ""
     webhook_urls: tuple = ()
     webhook_secret: str = field(default="", repr=False)
     webhook_topics: tuple = ("donation.changed",)
@@ -139,6 +147,14 @@ def load_settings() -> Settings:
         mail_from=os.getenv("MAIL_FROM", "RePlate AI <no-reply@replate.local>").strip(),
         realtime_enabled=_bool("REALTIME_ENABLED", True),
         redis_url=os.getenv("REDIS_URL", "").strip(),
+        api_public_url=os.getenv("API_PUBLIC_URL", "http://127.0.0.1:8000").strip().rstrip("/"),
+        storage_backend=os.getenv("STORAGE_BACKEND", "local").strip().lower(),
+        s3_endpoint_url=os.getenv("S3_ENDPOINT_URL", "").strip(),
+        s3_bucket=os.getenv("S3_BUCKET", "").strip(),
+        s3_region=os.getenv("S3_REGION", "").strip(),
+        s3_access_key_id=os.getenv("S3_ACCESS_KEY_ID", "").strip(),
+        s3_secret_access_key=os.getenv("S3_SECRET_ACCESS_KEY", ""),
+        s3_public_base_url=os.getenv("S3_PUBLIC_BASE_URL", "").strip(),
         webhook_urls=tuple(u.strip() for u in os.getenv("WEBHOOK_URLS", "").split(",") if u.strip()),
         webhook_secret=os.getenv("WEBHOOK_SECRET", ""),
         webhook_topics=tuple(t.strip() for t in os.getenv("WEBHOOK_TOPICS", "donation.changed").split(",") if t.strip()),
@@ -174,3 +190,10 @@ if settings.webhook_urls:
             raise RuntimeError(f"WEBHOOK_URLS entries must be http(s) URLs: {_url!r}")
         if settings.is_production and _url.startswith("http://"):
             raise RuntimeError("Webhooks must use https:// in production.")
+if settings.storage_backend not in {"local", "s3"}:
+    raise RuntimeError("STORAGE_BACKEND must be 'local' or 's3'.")
+if settings.storage_backend == "s3" and not (settings.s3_bucket and settings.s3_public_base_url):
+    raise RuntimeError("STORAGE_BACKEND=s3 requires S3_BUCKET and S3_PUBLIC_BASE_URL.")
+if settings.is_production and settings.storage_backend == "local":
+    import logging as _logging
+    _logging.getLogger("replate").warning("STORAGE_BACKEND=local in production: uploads live on one server's disk.")

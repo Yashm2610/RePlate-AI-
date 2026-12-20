@@ -126,6 +126,14 @@ async def request_context(request: Request, call_next):
 register_exception_handlers(app)
 app.include_router(api_router)
 
+if settings.storage_backend == "local":
+    from fastapi.staticfiles import StaticFiles
+
+    from app.storage import LOCAL_MEDIA_DIR
+
+    LOCAL_MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+    app.mount("/media", StaticFiles(directory=LOCAL_MEDIA_DIR), name="media")
+
 
 @app.get("/", tags=["Health"], include_in_schema=False)
 def root():

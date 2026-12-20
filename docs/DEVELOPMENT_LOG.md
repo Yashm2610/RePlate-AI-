@@ -9,7 +9,7 @@ Resume work from **"Next steps"** at the bottom.
 
 | Area | State |
 |---|---|
-| Backend tests | 135 passing (`cd backend && pytest`) |
+| Backend tests | 145 passing (`cd backend && pytest`) |
 | Frontend type check | passing (`npx tsc -b`) |
 | Branch | `feature/production-backend` (not pushed) |
 | Current phase | Phase 6 — background jobs (next) |
@@ -177,6 +177,24 @@ latest outbox id.
 Real n8n container: workflow imported + published; RePlate delivery → 200, forged and
 wrong-secret signatures → 401.
 
+### Phase 8 — donation photos (2026-12-20)
+- `app/storage.py`: `LocalStorage` (dev: `backend/uploads`, served at `/media`) or `S3Storage`
+  (boto3, any S3-compatible endpoint) via `STORAGE_BACKEND`, `S3_*`, `API_PUBLIC_URL`.
+- Validation by magic bytes only (JPEG/PNG/WebP; SVG/GIF refused whatever the filename or
+  Content-Type says), 5 MB cap enforced while reading. EXIF/XMP (JPEG APP1–15) and PNG
+  eXIf/tEXt/zTXt/iTXt are stripped so phone GPS data is not published. WebP metadata is not
+  stripped yet.
+- `POST /api/uploads/images` (donor/admin) → `uploaded_images` (migration 0007). Creating/editing a
+  donation with that URL attaches it (only the uploader, the donation's donor or an admin);
+  replaced photos are released. Hourly `replate.orphan_images` deletes unattached uploads > 24 h.
+- Frontend: optional drag-and-drop `PhotoPicker` with preview/replace/remove in the donation form.
+
+**Verified:** pytest 145 passed (10 new: EXIF stripped, PNG text removed, SVG/GIF/empty/oversize
+refused, roles, attach/replace/cleanup, cross-user attach blocked, `/media` serving); tsc + build OK.
+**Not yet verified:** the S3 backend against a live server. `minio/minio` is no longer pullable from
+Docker Hub or Quay (pull denied / 401 on 2026-12-20), so the local S3 server for compose will be
+SeaweedFS (Apache-2.0) instead of MinIO; the test against it is pending the image download.
+
 ---
 
 ## Phased plan for the master brief
@@ -192,7 +210,7 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 | 5 | Notifications | ✅ done (email notifications deferred) — `notifications` table + in-app API, idempotent outbox (unique event key), email via provider; WebSocket push with polling fallback | — |
 | 6 | Background jobs | ✅ done — Redis + Celery worker/beat consuming the outbox: expiry checks, reminders, analytics; core transactions stay synchronous | — |
 | 7 | n8n | ✅ done — signed (HMAC) outbound webhooks from the outbox, retry/dedupe, docker-compose n8n, documented workflow JSON exports | — |
-| 8 | Images | S3-compatible/Cloudinary storage adapter, upload endpoint, type/size validation, cleanup | Provider + credentials |
+| 8 | Images | ✅ done — S3-compatible/Cloudinary storage adapter, upload endpoint, type/size validation, cleanup | Provider + credentials |
 | 9 | AI services | NL donation assistant (LLM, configurable, schema-validated, rule fallback); demand forecasting (only with sufficient history, reports metrics); anomaly detection (duplicate/unrealistic rules first) | LLM provider + key |
 | 10 | Admin analytics | city-wise, trends, expired, estimated vs verified impact labels | — |
 | 11 | DevOps | Dockerfiles, compose (api, web, postgres, redis, worker, beat, n8n), GitHub Actions (tests, build, lint, pip-audit/npm audit, docker build), Sentry (optional, env-gated) | — |
@@ -217,10 +235,11 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 
 ## Owner decisions (2026-12-14)
 - Lifecycle: **rename via migration** (collected→picked_up, completed→delivered, add matched/rejected), old names kept as API aliases.
-- Images: **S3-compatible** storage (MinIO locally, S3/R2 in production).
+- Images: **S3-compatible** storage (MinIO locally, S3/R2 in production). 2026-12-20: MinIO images no longer downloadable → SeaweedFS used locally.
 - Email: no provider chosen → console/file mailer in dev; SMTP adapter left configurable.
 - AI assistant LLM: none chosen → rule-based structuring only; LLM adapter stays disabled until a provider is approved.
 - Pace: commit each phase, continue phase by phase.
 
 ## Next steps
-1. Phase 8 (images): S3-compatible storage adapter (MinIO locally), upload endpoint with type/size validation, cleanup.
+1. Verify S3Storage against SeaweedFS once the image is available.
+2. Phase 9 (AI services, rule-based): donation text structuring, demand forecast with honest data-sufficiency checks, anomaly detection.

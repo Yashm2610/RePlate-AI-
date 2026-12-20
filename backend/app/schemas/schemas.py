@@ -459,3 +459,10 @@ class NotificationList(BaseModel):
 
 class MarkAllReadResult(BaseModel):
     updated: int
+
+
+class UploadedImageOut(ORMModel):
+    id: str
+    url: str
+    content_type: str
+    size_bytes: int

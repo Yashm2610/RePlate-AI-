@@ -14,6 +14,7 @@ from ..models.enums import ACTIVE_STATUSES, DonationStatus, FoodCategory, Urgenc
 from ..models.models import Donation, DonationRequest, DonationStatusEvent, User
 from ..policy import check_pickup_deadline, estimate_meals
 from ..schemas.schemas import DonationCreate, DonationUpdate
+from .images import sync_donation_image
 from .notifications import publish_donation_changed
 
 NGO_AVATAR = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&h=120&q=80"
@@ -198,6 +199,7 @@ def create_donation(db: Session, data: DonationCreate, user: User) -> Donation:
         )
     )
     publish_donation_changed(db, donation, "created")
+    sync_donation_image(db, donation, user)
     db.commit()
     return get_donation(db, donation.id)
 
@@ -230,6 +232,8 @@ def update_donation(db: Session, donation_id: str, data: DonationUpdate, user: U
         donation.storage_information, donation.temperature_requirement,
     )
     publish_donation_changed(db, donation, "edited")
+    if "image_url" in changes:
+        sync_donation_image(db, donation, user)
     db.commit()
     return get_donation(db, donation.id)
 

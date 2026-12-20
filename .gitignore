@@ -61,3 +61,6 @@ backend/outbox_mail/
 
 # Celery beat local schedule
 celerybeat-schedule*
+
+# Local photo uploads (STORAGE_BACKEND=local)
+backend/uploads/

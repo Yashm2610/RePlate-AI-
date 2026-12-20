@@ -272,7 +272,7 @@ export const auth = {
 // ---------------------------------------------------------------------------
 async function request<T>(path: string, init: RequestInit = {}, fallback = 'Request failed'): Promise<T> {
   const headers = new Headers(init.headers);
-  if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   const res = await apiFetch(`${API_BASE_URL}${path}`, { ...init, headers });
   if (!res.ok) throw await apiError(res, fallback);
   return (res.status === 204 ? null : await res.json()) as T;
@@ -307,6 +307,11 @@ export const api = {
     request<{ items: AppNotification[]; unread_count: number }>(`/notifications${qs({ unread_only: unreadOnly ? 'true' : undefined, limit: 30 })}`),
   markNotificationRead: (id: string) =>
     request<AppNotification>(`/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' }, 'Could not update notification'),
+  uploadImage: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<{ id: string; url: string; content_type: string; size_bytes: number }>('/uploads/images', { method: 'POST', body: form }, 'Upload failed');
+  },
   markAllNotificationsRead: () =>
     request<{ updated: number }>('/notifications/read-all', { method: 'POST' }, 'Could not update notifications'),
 

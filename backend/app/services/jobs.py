@@ -118,3 +118,9 @@ def send_pickup_reminders(db: Session, now: Optional[dt.datetime] = None) -> int
         db.commit()
         logger.info("Sent %d pickup reminder(s)", sent)
     return sent
+
+
+def cleanup_orphan_images(db: Session) -> int:
+    from .images import cleanup_orphans
+
+    return cleanup_orphans(db)

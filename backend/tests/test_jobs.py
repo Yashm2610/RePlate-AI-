@@ -116,7 +116,7 @@ def test_celery_tasks_run_eagerly(create_donation):
     assert worker.pickup_reminders.run() == 0
     assert worker.expire_overdue.run() == 0
     assert worker.notification_emails.run() >= 0
-    assert set(worker.celery_app.conf.beat_schedule) == {"expire-overdue-donations", "pickup-reminders", "notification-emails", "webhooks"}
+    assert set(worker.celery_app.conf.beat_schedule) == {"expire-overdue-donations", "pickup-reminders", "notification-emails", "webhooks", "orphan-images"}
 
 
 def test_limiter_falls_back_to_memory_when_redis_unreachable(override):
