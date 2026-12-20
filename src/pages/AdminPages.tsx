@@ -6,6 +6,7 @@ import { useResource } from '../hooks/useResource';
 import { useDonationActions } from '../hooks/useDonationActions';
 import { FOOD_CATEGORIES, type NGO, type RescueStatus, type VerificationStatus } from '../types';
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, PageHeader, SkeletonRows, Stat, Tabs } from '../components/ui';
+import { NumberTicker } from '../components/NumberTicker';
 import { DeadlineText, StatusBadge, UrgencyBadge } from '../components/donation';
 import { Link, navigate } from '../router';
 import { ACTIVE_STATUSES, formatNumber, STATUS_META } from '../utils';
@@ -47,10 +48,10 @@ export function AdminOverviewPage() {
         <ErrorState error={stats.error} onRetry={stats.reload} />
       ) : (
         <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Available donations" value={s ? formatNumber(s.active_donations) : '–'} icon={<ClipboardList className="h-4 w-4" />} loading={!s} />
-          <Stat label="Claimed, awaiting pickup" value={s ? formatNumber(s.pending_pickups) : '–'} icon={<Truck className="h-4 w-4" />} loading={!s} />
-          <Stat label="Completed rescues" value={s ? formatNumber(s.completed_rescues) : '–'} icon={<CheckCircle2 className="h-4 w-4" />} loading={!s} />
-          <Stat label="Meals in open donations" value={s ? formatNumber(s.total_meals_capacity) : '–'} hint="Estimated from quantities" icon={<Clock3 className="h-4 w-4" />} loading={!s} />
+          <Stat label="Available donations" value={s ? <NumberTicker value={s.active_donations} /> : '–'} icon={<ClipboardList className="h-4 w-4" />} loading={!s} />
+          <Stat label="Claimed, awaiting pickup" value={s ? <NumberTicker value={s.pending_pickups} /> : '–'} icon={<Truck className="h-4 w-4" />} loading={!s} />
+          <Stat label="Completed rescues" value={s ? <NumberTicker value={s.completed_rescues} /> : '–'} icon={<CheckCircle2 className="h-4 w-4" />} loading={!s} />
+          <Stat label="Meals in open donations" value={s ? <NumberTicker value={s.total_meals_capacity} /> : '–'} hint="Estimated from quantities" icon={<Clock3 className="h-4 w-4" />} loading={!s} />
         </div>
       )}
 

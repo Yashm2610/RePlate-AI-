@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, Clock3, PackageOpen, Table2, Timer, Trendi
 import { api, type AdminAnalytics, type AnalyticsRow } from '../services/api';
 import { useResource } from '../hooks/useResource';
 import { Card, CardHeader, ErrorState, PageHeader, SkeletonRows, Stat } from '../components/ui';
+import { NumberTicker } from '../components/NumberTicker';
 import { Link } from '../router';
 import { cn, formatNumber } from '../utils';
 
@@ -57,9 +58,9 @@ export function AnalyticsPage() {
       {data.error ? <ErrorState error={data.error} onRetry={data.reload} /> : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <Stat loading={!a} label="Posted" value={a ? formatNumber(a.totals.posted) : '—'} icon={<PackageOpen className="h-4 w-4" />} />
-            <Stat loading={!a} label="Delivered" value={a ? formatNumber(a.totals.delivered) : '—'} icon={<CheckCircle2 className="h-4 w-4" />} />
-            <Stat loading={!a} label="Success rate" value={a?.totals.success_rate == null ? '—' : `${Math.round(a.totals.success_rate * 100)}%`}
+            <Stat loading={!a} label="Posted" value={a ? <NumberTicker value={a.totals.posted} /> : '—'} icon={<PackageOpen className="h-4 w-4" />} />
+            <Stat loading={!a} label="Delivered" value={a ? <NumberTicker value={a.totals.delivered} /> : '—'} icon={<CheckCircle2 className="h-4 w-4" />} />
+            <Stat loading={!a} label="Success rate" value={a?.totals.success_rate == null ? '—' : <NumberTicker value={Math.round(a.totals.success_rate * 100)} suffix="%" />}
               hint="Delivered ÷ (delivered + expired + refused)" icon={<TrendingUp className="h-4 w-4" />} />
             <Stat loading={!a} label="Time to accept" value={a ? minutes(a.timing.median_minutes_to_accept) : '—'}
               hint={a ? `Median of ${a.timing.samples.accepted}` : undefined} icon={<Clock3 className="h-4 w-4" />} />

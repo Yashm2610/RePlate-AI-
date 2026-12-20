@@ -6,6 +6,7 @@ import { useResource } from '../hooks/useResource';
 import { useDonationActions } from '../hooks/useDonationActions';
 import type { Donation, RescueStatus } from '../types';
 import { Button, EmptyState, ErrorState, Modal, PageHeader, SkeletonRows, Stat, Tabs } from '../components/ui';
+import { NumberTicker } from '../components/NumberTicker';
 import { DonationCard } from '../components/donation';
 import { DonationFormModal } from '../components/DonationFormModal';
 import { navigate } from '../router';
@@ -62,9 +63,9 @@ export function DonorDashboard() {
       />
 
       <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Waiting for an NGO" value={counts.active} icon={<Clock3 className="h-4 w-4" />} loading={donations.loading && !donations.data} />
-        <Stat label="Pickups in progress" value={counts.progress} icon={<Truck className="h-4 w-4" />} loading={donations.loading && !donations.data} />
-        <Stat label="Delivered rescues" value={counts.completed} icon={<CheckCircle2 className="h-4 w-4" />} loading={donations.loading && !donations.data} />
+        <Stat label="Waiting for an NGO" value={<NumberTicker value={counts.active} />} icon={<Clock3 className="h-4 w-4" />} loading={donations.loading && !donations.data} />
+        <Stat label="Pickups in progress" value={<NumberTicker value={counts.progress} />} icon={<Truck className="h-4 w-4" />} loading={donations.loading && !donations.data} />
+        <Stat label="Delivered rescues" value={<NumberTicker value={counts.completed} />} icon={<CheckCircle2 className="h-4 w-4" />} loading={donations.loading && !donations.data} />
         <Stat
           label="Meals rescued"
           value={formatNumber(counts.mealsCompleted)}

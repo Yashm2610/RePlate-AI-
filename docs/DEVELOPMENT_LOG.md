@@ -283,6 +283,23 @@ PostgreSQL 16. Test stack and volumes removed afterwards.
 appeared on the donor page in 345 ms). First real run found a script bug (clearing `localStorage`
 on `about:blank`), fixed.
 
+### UI: livelier landing and stat tiles (2026-12-20)
+Built from two 21st.dev components (structure and behaviour adapted, project tokens kept):
+- `NumberTicker` (from "Number Ticker", @danielpetho): headline numbers count up when scrolled into
+  view and **glide from the old figure to the new one** when live data refreshes. Used on the
+  landing live stats and the Impact, Admin overview, Analytics and Donor dashboard tiles — always
+  real API values. Screen readers get only the final value; reduced-motion users see it directly.
+- Landing "How a rescue works" (from "Vertical How It Works Timeline", @ln-dev7): numbered rail
+  with a fill that tracks scroll, sticky intro column, a 4th step stating that impact counts only
+  confirmed deliveries; landing stats refresh on live events (60 s poll fallback) with a pulse dot.
+- 21st `check`: no errors; kept `motion` (already the app's animation library, needed for
+  scroll-linked/count animations) and the app's uppercase eyebrow style.
+
+**Verified:** tsc OK; `npm test` 12 passed (3 new ticker tests: final value for assistive tech,
+count to real value, glide on update); production build OK; headless Chrome on a seeded scratch
+API: tickers end on the API's exact figures (190 / 238 / 100%), rail fills on scroll, no mobile
+horizontal overflow at 390 px, zero console errors.
+
 ---
 
 ## Phased plan for the master brief

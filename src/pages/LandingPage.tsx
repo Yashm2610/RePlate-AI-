@@ -1,11 +1,11 @@
-import React from 'react';
-import { motion } from 'motion/react';
-import { ArrowRight, BellRing, ClipboardCheck, Leaf, MapPinned, ShieldCheck, Timer, Truck } from 'lucide-react';
+import React, { useRef } from 'react';
+import { motion, useReducedMotion, useScroll, useSpring } from 'motion/react';
+import { ArrowRight, BadgeCheck, BellRing, ClipboardCheck, Leaf, MapPinned, ShieldCheck, Timer, Truck } from 'lucide-react';
 import { api } from '../services/api';
 import { useResource } from '../hooks/useResource';
 import { useApp } from '../context/AppContext';
 import { Link } from '../router';
-import { formatNumber } from '../utils';
+import { NumberTicker } from '../components/NumberTicker';
 
 function Reveal({ children, delay = 0, className }: { children: React.ReactNode; delay?: number; className?: string }) {
   return (
@@ -22,22 +22,32 @@ function Reveal({ children, delay = 0, className }: { children: React.ReactNode;
 }
 
 function LiveNumbers() {
-  const impact = useResource(() => api.impactStats(), []);
+  // Refreshes when a rescue changes state (or every minute without a live connection),
+  // and the tickers glide from the old figure to the new one.
+  const impact = useResource(() => api.impactStats(), [], { live: true, pollMs: 60_000 });
   if (impact.error) return null;
   const s = impact.data;
   const items = [
-    { label: 'meals rescued (est.)', value: s ? formatNumber(s.meals_rescued) : null },
-    { label: 'kg of food redistributed', value: s ? formatNumber(s.food_rescued_kg, 0) : null },
-    { label: 'of resolved donations rescued', value: s ? `${formatNumber(s.rescue_success_rate, 0)}%` : null }
+    { label: 'meals rescued (est.)', value: s?.meals_rescued },
+    { label: 'kg of food redistributed', value: s?.food_rescued_kg },
+    { label: 'of resolved donations rescued', value: s?.rescue_success_rate, suffix: '%' }
   ];
   return (
     <div className="mt-12 border-t border-warm-200 pt-6">
-      <p className="text-xs font-semibold uppercase tracking-wide text-warm-700">Live from this deployment · delivered rescues only</p>
+      <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-warm-700">
+        <span className="relative flex h-2 w-2" aria-hidden>
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-forest-500 opacity-60 motion-reduce:animate-none" />
+          <span className="relative inline-flex h-2 w-2 rounded-full bg-forest-600" />
+        </span>
+        Live from this deployment · delivered rescues only
+      </p>
       <dl className="mt-3 grid grid-cols-3 gap-4">
         {items.map((item) => (
           <div key={item.label}>
             <dd className="font-display text-2xl font-bold tabular-nums text-forest-900 sm:text-3xl">
-              {item.value ?? <span className="skeleton inline-block h-7 w-16 align-middle" />}
+              {item.value === undefined
+                ? <span className="skeleton inline-block h-7 w-16 align-middle" />
+                : <NumberTicker value={item.value} suffix={item.suffix} />}
             </dd>
             <dt className="mt-0.5 text-xs text-warm-700 sm:text-sm">{item.label}</dt>
           </div>
@@ -50,8 +60,55 @@ function LiveNumbers() {
 const STEPS = [
   { icon: <ClipboardCheck className="h-5 w-5" />, title: 'Donor posts surplus', body: 'What it is, how much, how it is stored, and the latest time it can be collected. Category rules cap the pickup window.' },
   { icon: <BellRing className="h-5 w-5" />, title: 'NGOs see what is urgent', body: 'Verified NGOs get a queue ranked by time left, food type and storage, with matches based on distance, capacity and cold-chain fleet.' },
-  { icon: <Truck className="h-5 w-5" />, title: 'Claim, collect, deliver', body: 'One NGO claims it. Double-claims are impossible. Pickup is scheduled, collected and confirmed, with every step logged.' }
+  { icon: <Truck className="h-5 w-5" />, title: 'Claim and collect', body: 'One NGO claims it, and double-claims are impossible. Pickup is scheduled, and the NGO inspects the food when it collects it.' },
+  { icon: <BadgeCheck className="h-5 w-5" />, title: 'Delivery confirmed, impact counted', body: 'The NGO confirms delivery. Every step is logged, and impact figures only ever count confirmed deliveries.' }
 ];
+
+/**
+ * Vertical rail timeline. Structure adapted from 21st.dev "Vertical How It Works Timeline"
+ * (https://21st.dev/@ln-dev7/components/how-it-works-02): numbered nodes on a rail, one card per step.
+ * Added: the rail fills in forest green as the section scrolls past.
+ */
+function RescueSteps() {
+  const ref = useRef<HTMLOListElement>(null);
+  const reduceMotion = useReducedMotion();
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start 80%', 'end 55%'] });
+  const fill = useSpring(scrollYProgress, { stiffness: 120, damping: 30, restDelta: 0.001 });
+  return (
+    <ol ref={ref} className="relative flex flex-col gap-5 pl-14 sm:pl-16">
+      <span className="absolute bottom-6 left-[19px] top-6 w-0.5 rounded-full bg-warm-200 sm:left-[23px]" aria-hidden />
+      <motion.span
+        className="absolute bottom-6 left-[19px] top-6 w-0.5 origin-top rounded-full bg-forest-600 sm:left-[23px]"
+        style={{ scaleY: reduceMotion ? 1 : fill }}
+        aria-hidden
+      />
+      {STEPS.map((step, i) => (
+        <motion.li
+          key={step.title}
+          className="relative"
+          initial={reduceMotion ? false : { opacity: 0, x: 16 }}
+          whileInView={{ opacity: 1, x: 0 }}
+          viewport={{ once: true, margin: '-80px' }}
+          transition={{ duration: 0.45, delay: i * 0.05, ease: 'easeOut' }}
+        >
+          <span
+            className="absolute -left-14 top-4 grid h-10 w-10 place-items-center rounded-full border-2 border-forest-600 bg-white font-mono text-xs font-semibold text-forest-800 shadow-sm sm:-left-16 sm:h-12 sm:w-12"
+            aria-hidden
+          >
+            {String(i + 1).padStart(2, '0')}
+          </span>
+          <div className="flex items-start gap-4 rounded-xl border border-warm-200 bg-paper p-4 transition-shadow hover:shadow-md sm:p-5">
+            <span className="grid h-10 w-10 flex-none place-items-center rounded-lg bg-forest-50 text-forest-700" aria-hidden>{step.icon}</span>
+            <div>
+              <h3 className="text-base font-semibold sm:text-lg"><span className="sr-only">Step {i + 1}: </span>{step.title}</h3>
+              <p className="mt-1 text-sm leading-relaxed text-warm-800">{step.body}</p>
+            </div>
+          </div>
+        </motion.li>
+      ))}
+    </ol>
+  );
+}
 
 const PRINCIPLES = [
   { icon: <ShieldCheck className="h-5 w-5" />, title: 'People check food safety, not software', body: 'Scoring helps prioritise pickups. It never declares food safe. Donors document handling, and NGOs inspect at pickup.' },
@@ -110,22 +167,15 @@ export function LandingPage() {
         </section>
 
         <section className="border-y border-warm-200 bg-white" aria-labelledby="how-heading">
-          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-            <h2 id="how-heading" className="text-2xl font-bold sm:text-3xl">How a rescue works</h2>
-            <ol className="mt-10 grid gap-8 md:grid-cols-3">
-              {STEPS.map((step, i) => (
-                <Reveal key={step.title} delay={i * 0.08}>
-                  <li className="list-none">
-                    <div className="flex items-center gap-3">
-                      <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-forest-50 text-forest-700" aria-hidden>{step.icon}</span>
-                      <span className="font-mono text-sm text-warm-600">0{i + 1}</span>
-                    </div>
-                    <h3 className="mt-4 text-lg font-semibold">{step.title}</h3>
-                    <p className="mt-2 text-sm leading-relaxed text-warm-800">{step.body}</p>
-                  </li>
-                </Reveal>
-              ))}
-            </ol>
+          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-16 md:py-24">
+            <div className="md:sticky md:top-24 md:self-start">
+              <p className="text-xs font-semibold uppercase tracking-wide text-forest-600">How it works</p>
+              <h2 id="how-heading" className="mt-2 text-2xl font-bold sm:text-4xl">How a rescue works</h2>
+              <p className="mt-4 max-w-md text-warm-800">
+                Four steps from a kitchen's surplus to a delivered meal, each one logged so donors and NGOs can see exactly where food is.
+              </p>
+            </div>
+            <RescueSteps />
           </div>
         </section>
 

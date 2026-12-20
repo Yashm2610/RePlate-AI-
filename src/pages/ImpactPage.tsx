@@ -2,7 +2,7 @@ import { Building2, Leaf, Percent, Scale, Store, Utensils } from 'lucide-react';
 import { api } from '../services/api';
 import { useResource } from '../hooks/useResource';
 import { Card, CardHeader, ErrorState, PageHeader, Stat } from '../components/ui';
-import { formatNumber } from '../utils';
+import { NumberTicker } from '../components/NumberTicker';
 
 /** Impact counts only completed rescues (RescueRecord rows); nothing here is projected. */
 export function ImpactPage() {
@@ -20,12 +20,12 @@ export function ImpactPage() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-            <Stat label="Meals rescued" value={s ? formatNumber(s.meals_rescued) : '–'} hint="Estimated from donated quantity" icon={<Utensils className="h-4 w-4" />} loading={!s} />
-            <Stat label="Food rescued" value={s ? `${formatNumber(s.food_rescued_kg, 1)} kg` : '–'} hint="Converted from donation units" icon={<Scale className="h-4 w-4" />} loading={!s} />
-            <Stat label="Emissions avoided" value={s ? `${formatNumber(s.carbon_offset_kg, 1)} kg CO₂e` : '–'} hint="Estimate: 1.8 kg CO₂e per kg of food" icon={<Leaf className="h-4 w-4" />} loading={!s} />
-            <Stat label="Rescue success rate" value={s ? `${formatNumber(s.rescue_success_rate, 1)}%` : '–'} hint="Delivered ÷ (delivered + expired + refused at pickup)" icon={<Percent className="h-4 w-4" />} loading={!s} />
-            <Stat label="Donors with rescues" value={s ? formatNumber(s.active_donors) : '–'} icon={<Store className="h-4 w-4" />} loading={!s} />
-            <Stat label="NGOs with rescues" value={s ? formatNumber(s.active_ngos) : '–'} icon={<Building2 className="h-4 w-4" />} loading={!s} />
+            <Stat label="Meals rescued" value={s ? <NumberTicker value={s.meals_rescued} /> : '–'} hint="Estimated from donated quantity" icon={<Utensils className="h-4 w-4" />} loading={!s} />
+            <Stat label="Food rescued" value={s ? <NumberTicker value={s.food_rescued_kg} decimals={1} suffix=" kg" /> : '–'} hint="Converted from donation units" icon={<Scale className="h-4 w-4" />} loading={!s} />
+            <Stat label="Emissions avoided" value={s ? <NumberTicker value={s.carbon_offset_kg} decimals={1} suffix=" kg CO₂e" /> : '–'} hint="Estimate: 1.8 kg CO₂e per kg of food" icon={<Leaf className="h-4 w-4" />} loading={!s} />
+            <Stat label="Rescue success rate" value={s ? <NumberTicker value={s.rescue_success_rate} decimals={1} suffix="%" /> : '–'} hint="Delivered ÷ (delivered + expired + refused at pickup)" icon={<Percent className="h-4 w-4" />} loading={!s} />
+            <Stat label="Donors with rescues" value={s ? <NumberTicker value={s.active_donors} /> : '–'} icon={<Store className="h-4 w-4" />} loading={!s} />
+            <Stat label="NGOs with rescues" value={s ? <NumberTicker value={s.active_ngos} /> : '–'} icon={<Building2 className="h-4 w-4" />} loading={!s} />
           </div>
 
           <Card as="section" className="mt-8">
