@@ -77,9 +77,12 @@ Safari/Chrome block. Tokens are kept in localStorage instead; XSS exposure is mi
 access tokens, rotation with reuse detection, and logout-all. Revisit if both move under one domain.
 
 ### Phase 3 — Frontend auth, real data & redesign (done)
-- **Tooling note:** React Bits / 21st.dev / Motion MCP servers were *not* available in the session,
-  so none were used. Added only the `motion` npm package (React 18 compatible) for transitions;
-  React Bits was not added (its effects need gsap/three, unnecessary here).
+- **Tooling note:** React Bits / 21st.dev / Motion MCP servers were *not* connected during this
+  phase, so none were used here. Added only the `motion` npm package (React 18 compatible) for
+  transitions; React Bits was not added (its effects need gsap/three, unnecessary here).
+  21st.dev was connected later and used for the animated stats / scroll timeline and the
+  design check (see "UI: animated live stats" and the forest + lime refresh below).
+  React Bits and the Motion MCP server were never used.
 - **Design system:** tokens in `tailwind.config.js` + `src/index.css` (paper/forest/warm palette,
   signal colours reserved for meaning, focus rings, reduced-motion override);
   primitives in `src/components/ui.tsx` (Button, Badge, Card, Stat, Field with aria wiring,
