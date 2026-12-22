@@ -149,7 +149,16 @@ _storage = None
 
 
 def get_storage():
+    """The configured image store. STORAGE_BACKEND=none (e.g. a read-only serverless
+    filesystem with no S3 configured) turns photo uploads off with a clear error."""
     global _storage
+    if _storage is None and settings.storage_backend == "none":
+        from .exceptions import ServiceUnavailableError
+
+        raise ServiceUnavailableError(
+            "Photo uploads are not set up on this server yet. You can still post the donation without a photo.",
+            code="uploads_disabled",
+        )
     if _storage is None:
         _storage = S3Storage() if settings.storage_backend == "s3" else LocalStorage()
     return _storage

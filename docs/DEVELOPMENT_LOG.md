@@ -326,6 +326,19 @@ inset the left edge (narrow "0" near the edge never intersected) — margin is n
 overflow on any checked page, tickers reach the API values on mobile, zero console errors;
 tsc OK; `npm test` 13 passed (new `sourceLabel` test); production build OK; 21st `check` no errors.
 
+### Vercel deployment support (2026-12-22)
+Owner chose: website and FastAPI backend both on Vercel, data in Neon Postgres (Vercel Marketplace),
+demo data + demo logins on.
+- **Backend** = Vercel project with root `backend/`; Vercel loads `app/main.py` (FastAPI) as one
+  function. `backend/vercel.json` sets `maxDuration` 60 s and keeps tests/scripts out of the bundle.
+  Startup (lifespan) still runs Alembic upgrade + idempotent seed on cold start.
+- **No WebSockets on Vercel Functions** → backend `REALTIME_ENABLED=false`, frontend built with
+  `VITE_REALTIME_ENABLED=false` (new switch in `realtime.ts`); pages fall back to their polling.
+- **Read-only filesystem, no S3 yet** → new `STORAGE_BACKEND=none`: uploads return
+  `503 uploads_disabled` ("post the donation without a photo"), orphan cleanup is a no-op.
+  New test `test_uploads_disabled_returns_clear_error`.
+- Backend pytest 155 passed; tsc OK; `npm test` 13 passed; build with realtime off OK.
+
 ---
 
 ## Phased plan for the master brief
@@ -362,6 +375,7 @@ Ordered by value and dependency. Each phase ends with tests + log update + commi
 - Rate limits are per process unless `REDIS_URL` is set.
 - Email delivery needs SMTP settings; without them links go to the console/file mailer.
 - Browser E2E is not in CI (needs the compose stack); run `npm run e2e` against a seeded stack.
+- Vercel deployment: no live WebSocket updates (polling only) and photo uploads off until S3-compatible storage is configured; no Celery worker/beat there (expiry runs lazily on reads; reminders and webhook retries need a worker).
 
 ## Owner decisions (2026-12-14)
 - Lifecycle: **rename via migration** (collected→picked_up, completed→delivered, add matched/rejected), old names kept as API aliases.
