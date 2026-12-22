@@ -190,8 +190,8 @@ if settings.webhook_urls:
             raise RuntimeError(f"WEBHOOK_URLS entries must be http(s) URLs: {_url!r}")
         if settings.is_production and _url.startswith("http://"):
             raise RuntimeError("Webhooks must use https:// in production.")
-if settings.storage_backend not in {"local", "s3"}:
-    raise RuntimeError("STORAGE_BACKEND must be 'local' or 's3'.")
+if settings.storage_backend not in {"local", "s3", "none"}:
+    raise RuntimeError("STORAGE_BACKEND must be 'local', 's3' or 'none'.")
 if settings.storage_backend == "s3" and not (settings.s3_bucket and settings.s3_public_base_url):
     raise RuntimeError("STORAGE_BACKEND=s3 requires S3_BUCKET and S3_PUBLIC_BASE_URL.")
 if settings.is_production and settings.storage_backend == "local":

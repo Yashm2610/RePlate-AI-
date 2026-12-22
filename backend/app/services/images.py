@@ -8,6 +8,7 @@ from typing import Optional
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..database import utcnow
 from ..models.enums import UserRole
 from ..models.models import Donation, UploadedImage, User, new_id
@@ -50,6 +51,8 @@ def sync_donation_image(db: Session, donation: Donation, actor: User) -> None:
 
 
 def cleanup_orphans(db: Session, now: Optional[dt.datetime] = None) -> int:
+    if settings.storage_backend == "none":
+        return 0  # nothing can have been uploaded
     now = now or utcnow()
     orphans = db.execute(
         select(UploadedImage).where(UploadedImage.donation_id.is_(None), UploadedImage.created_at < now - ORPHAN_GRACE)

@@ -122,3 +122,20 @@ def test_uploaded_file_is_served(client, factory, donor, tmp_path):
         with SessionLocal() as db:
             img = db.get(UploadedImage, r["id"])
             (LOCAL_MEDIA_DIR / img.key).unlink(missing_ok=True)
+
+
+def test_uploads_disabled_returns_clear_error(client, factory, donor, monkeypatch):
+    """STORAGE_BACKEND=none (serverless without S3): a 503 the UI can show, and cleanup is a no-op."""
+    import dataclasses
+
+    from app import storage
+    from app.config import settings
+    off = dataclasses.replace(settings, storage_backend="none")
+    reset_storage(None)
+    monkeypatch.setattr(storage, "settings", off)
+    monkeypatch.setattr(images, "settings", off)
+    r = _upload(client, factory, donor, JPEG)
+    assert r.status_code == 503 and r.json()["code"] == "uploads_disabled"
+    assert "without a photo" in r.json()["detail"]
+    with SessionLocal() as db:
+        assert images.cleanup_orphans(db) == 0

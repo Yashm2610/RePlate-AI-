@@ -100,8 +100,11 @@ async function connect() {
   ws.onerror = () => ws.close();
 }
 
+/** Hosts without WebSocket support (e.g. serverless) build with VITE_REALTIME_ENABLED=false; pages then poll. */
+const REALTIME_ENABLED = import.meta.env.VITE_REALTIME_ENABLED !== 'false';
+
 function start() {
-  if (wanted) return;
+  if (!REALTIME_ENABLED || wanted) return;
   wanted = true;
   attempts = 0;
   connect();
