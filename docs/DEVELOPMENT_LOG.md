@@ -338,6 +338,16 @@ demo data + demo logins on.
   `503 uploads_disabled` ("post the donation without a photo"), orphan cleanup is a no-op.
   New test `test_uploads_disabled_returns_clear_error`.
 - Backend pytest 155 passed; tsc OK; `npm test` 13 passed; build with realtime off OK.
+- **Live (2026-12-22):** website https://replate-ai-three.vercel.app, API
+  https://replate-ai-api.vercel.app (team "Yash Mathur's projects"; both deploy from `main` on push).
+  Neon database `replate-ai-db` connected to the API (`DATABASE_URL` injected by the integration);
+  JWT secret generated and stored as a sensitive Vercel variable. The API project also received
+  Neon's other variables (PG*, POSTGRES_*, NEON_*, AWS_*); the app only reads `DATABASE_URL`.
+  Verified: `/health` reports database ok; 6 seeded donations, impact stats served; demo sign-in
+  works for donor/NGO/admin; CORS allows only the website; browser tour of landing, sign-in, and
+  donor/NGO/admin pages loads real data with no console errors and no mobile overflow.
+  Note: seeded pickup deadlines are relative to the first seed, so demo donations expire within
+  about a day; re-seeding needs `python seed.py --reset` run against the Neon `DATABASE_URL`.
 
 ---
 
